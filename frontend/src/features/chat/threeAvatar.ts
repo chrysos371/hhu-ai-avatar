@@ -35,6 +35,13 @@ export function relaxAvatarArms(vrm: VRM) {
   vrm.update(0);
 }
 
+/** Keep expression bindings while sharing repeated skeleton work and compacting morph buffers. */
+export function optimizeAvatar(vrm: VRM) {
+  VRMUtils.removeUnnecessaryVertices(vrm.scene);
+  VRMUtils.combineMorphs(vrm);
+  VRMUtils.combineSkeletons(vrm.scene);
+}
+
 /** Local, pinned VRoid model; see assets/avatars/README.md for its separate licence. */
 export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
   onStatus: (status: RendererStatus) => void, modelUrl = defaultModelUrl): AvatarRig {
@@ -85,6 +92,8 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
     try {
       renderer.render(scene, camera);
       canvas.dataset.renderCount = String(renderer.info.render.frame);
+      canvas.dataset.drawCalls = String(renderer.info.render.calls);
+      canvas.dataset.triangles = String(renderer.info.render.triangles);
       canvas.dataset.mediaTime = String(pose.mediaTime);
       canvas.dataset.mouthOpen = pose.open.toFixed(3);
       canvas.dataset.viseme = viseme;
@@ -98,8 +107,8 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
     if (!lost) animation = requestAnimationFrame(tick);
   }
   function present(input: AvatarPoseInput) {
+    // The single animation loop consumes the newest audio frame on the next display tick.
     current = input;
-    draw(performance.now());
   }
   function resize() {
     if (disposed) return;
@@ -151,7 +160,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
       const loaded = gltf.userData.vrm as VRM | undefined;
       if (!loaded) { VRMUtils.deepDispose(gltf.scene); throw new Error('Invalid VRM asset'); }
       if (disposed) { VRMUtils.deepDispose(loaded.scene); return; }
-      vrm = loaded; VRMUtils.rotateVRM0(vrm);
+      vrm = loaded; optimizeAvatar(vrm); VRMUtils.rotateVRM0(vrm);
       relaxAvatarArms(vrm);
       vrm.update(0); scene.add(vrm.scene); vrm.scene.updateMatrixWorld(true);
       head = vrm.humanoid.getNormalizedBoneNode('head');
