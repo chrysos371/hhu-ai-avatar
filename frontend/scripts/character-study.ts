@@ -8,7 +8,8 @@ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x252c3d);scene.add(new THREE.HemisphereLight(0xfff6ff,0x8d9fbd,2.2));const key=new THREE.DirectionalLight(0xfff4ed,2.1);key.position.set(1,3,4);scene.add(key);
 const camera=new THREE.PerspectiveCamera(32,1,.01,100);camera.position.set(0,.85,3.2);const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,.85,0);controls.enableDamping=true;
 const status=document.querySelector('#status')!;const audio=document.querySelector<HTMLAudioElement>('audio')!;
-let mode='neutral',vrm:any=null,head:any=null,rest=new THREE.Quaternion(),previous=0,frames:any[]=[],animation=0,disposed=false;
+let mode='neutral',vrm:any=null,head:any=null,previous=0,frames:any[]=[],animation=0,disposed=false;
+const rest=new THREE.Quaternion();
 let chatStatus='loading';const rig=createAvatarRig(document.querySelector<HTMLElement>('#chat')!,{mouth:null},s=>{chatStatus=s},'/character.vrm');
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser));
 const metrics:any={loaded:false,frames:0,chatStatus:'loading',mode:'neutral',audioFrames:0};(window as any).study={metrics,apply:(s:string)=>mode=s,probe:()=>({ ...metrics,chatStatus,blink:vrm?.expressionManager.getValue('blink'),aa:vrm?.expressionManager.getValue('aa'),headYaw:head?.rotation.y,canvas:document.querySelector('#chat canvas')?.getAttribute('data-mouth-open')})};
@@ -18,9 +19,9 @@ fetch('/speech.json').then(r=>r.json()).then(d=>{frames=d.frames;metrics.audioFr
 document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b=>b.onclick=()=>{audio.pause();mode=b.dataset.mode!;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('selected',x===b))});
 document.querySelector<HTMLButtonElement>('#play')!.onclick=()=>{mode='neutral';void audio.play()};
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick=()=>{const a=Number(b.dataset.view);controls.target.set(0,.85,0);camera.position.set(Math.sin(a)*3.2,.85,Math.cos(a)*3.2);controls.update()});
-let lastFrame:any=null;
+
 function tick(t:number){if(disposed)return;animation=requestAnimationFrame(tick);const delta=previous?Math.min(.05,(t-previous)/1000):0;previous=t;metrics.frames++;metrics.mode=mode;metrics.audioTime=audio.currentTime;metrics.paused=audio.paused;
- let mouth:any=null;if(!audio.paused){for(const f of frames){if(f.time>audio.currentTime)break;mouth=f}}else if(mode==='mouth')mouth={time:0,mouth_open:.8,vowel:'a',energy:1};lastFrame=mouth;
+ let mouth:any=null;if(!audio.paused){for(const f of frames){if(f.time>audio.currentTime)break;mouth=f}}else if(mode==='mouth')mouth={time:0,mouth_open:.8,vowel:'a',energy:1};
  rig.present({mouth,speaking:!audio.paused});
  if(vrm){const expr=vrm.expressionManager;for(const n of ['aa','ih','ou','ee','oh','blink'])expr.setValue(n,0);expr.setValue('blink',mode==='blink'?1:mode==='half-blink'?.5:0);if(mouth){const n=({a:'aa',i:'ih',u:'ou',e:'ee',o:'oh'} as any)[mouth.vowel]||'aa';expr.setValue(n,mouth.mouth_open)}head.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,mode==='turn'?.5:0,0)));vrm.update(delta);controls.update();renderer.render(scene,camera);metrics.mouth=mouth?.mouth_open??0;metrics.mediaTime=mouth?.time??null;}}
 animation=requestAnimationFrame(tick);
