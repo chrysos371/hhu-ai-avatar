@@ -1,6 +1,6 @@
 import {chromium} from '../frontend/node_modules/playwright-core/index.mjs';
 import fs from 'node:fs/promises';
-const root='/data/Users/zyyh/runtime/blender-avatar/runs/outfit-v3';
+const root='/data/Users/zyyh/runtime/blender-avatar/runs/outfit-v4';
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[];page.on('pageerror',e=>errors.push(String(e)));
