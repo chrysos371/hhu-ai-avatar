@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# License text: scripts/licenses/Lida-GPL-3.0-or-later.txt
+# Upstream: https://github.com/Lida-V/3DCharaMakeSkills-Lida
 # Adapter for Lida's GPL-3.0-or-later hand checker, copyright (C) 2026 Lida.
 """Fix a sparse-sampling empty-mean error; retain original pose checks and thresholds."""
 import importlib.util,inspect,pathlib,sys
