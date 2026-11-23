@@ -17,7 +17,7 @@ def doctor():
     # Inspect capabilities without importing/constructing optional model engines.
     from .config import config
     packages = {}
-    for name in ('numpy', 'edge-tts', 'openai', 'python-dotenv'):
+    for name in ('numpy', 'edge-tts', 'openai', 'python-dotenv', 'Pillow'):
         try:
             packages[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:

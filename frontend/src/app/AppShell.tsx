@@ -14,12 +14,14 @@ import {
   ScanLine,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Wrench,
 } from "lucide-react";
 
 export const navigation = [
   { path: "/", label: "总览", icon: Gauge },
   { path: "/chat", label: "对话观测", icon: MessageSquare },
+  { path: "/avatars", label: "形象库", icon: Sparkles },
   { path: "/persona", label: "人设管理", icon: BrainCircuit },
   { path: "/emotion", label: "情绪干预", icon: Activity },
   { path: "/memory", label: "记忆中枢", icon: ScanLine },

@@ -124,6 +124,13 @@ class Handler(BaseHTTPRequestHandler):
             if not post and parsed.path.startswith("/api/v1/speech/audio/"):
                 audio, content_type = self.server.speech.read(parsed.path.rsplit("/", 1)[-1])
                 return self._send(200, audio, content_type=content_type)
+            if post and parsed.path == '/api/v1/avatars/import':
+                return self._avatar_upload(parsed)
+            if not post and (asset_match := re.fullmatch(r'/api/v1/avatars/([a-f0-9]{64})/(file|thumbnail)', parsed.path)):
+                from .avatar_library import library_for
+                memory = MemoryStore(self.server.db_path, embedder=None)
+                raw, mime = library_for(self.server, memory).read(asset_match[1], thumbnail=asset_match[2] == 'thumbnail')
+                return self._send(200, raw, content_type=mime)
             if post and parsed.path == "/api/v1/speech/transcribe":
                 if (self.headers.get_content_type() != "audio/wav"
                         or self.headers.get("Transfer-Encoding")
@@ -396,6 +403,32 @@ class Handler(BaseHTTPRequestHandler):
                 if disconnected and job.subscribers == 0 and job.status not in ('completed','cancelled','failed','redacted','expired'):
                     job.token.cancel()
 
+    def _avatar_upload(self, parsed):
+        from .avatar_library import MAX_UPLOAD, UPLOAD_SLOT, library_for
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        if (set(query) - {'filename', 'name'} or 'filename' not in query
+                or any(len(values) != 1 for values in query.values())
+                or self.headers.get('Transfer-Encoding')
+                or len(self.headers.get_all('Content-Length', [])) != 1
+                or self.headers.get_content_type() not in ('application/octet-stream', 'image/png', 'image/jpeg', 'image/webp')):
+            raise OperationError(422, 'invalid_avatar_upload', '请选择VRM、PNG、JPG或WebP文件。')
+        length = int(self.headers.get('Content-Length', '0'))
+        if not 0 < length <= MAX_UPLOAD:
+            raise OperationError(413, 'avatar_file_too_large', 'VRM最多64 MiB，图片最多10 MiB。')
+        if not UPLOAD_SLOT.acquire(blocking=False):
+            raise OperationError(409, 'avatar_upload_busy', '正在导入另一个形象，请稍后重试。')
+        memory = None
+        try:
+            self.connection.settimeout(30)
+            raw = self.rfile.read(length)
+            if len(raw) != length: raise OperationError(422, 'avatar_upload_incomplete', '文件上传未完成。')
+            memory = MemoryStore(self.server.db_path, embedder=None)
+            result = library_for(self.server, memory).import_file(query['filename'][0], raw, query.get('name', [''])[0])
+            return self._send(201, {'data': result, 'error': None, 'request_id': self.request_id})
+        finally:
+            if memory is not None: memory.close()
+            UPLOAD_SLOT.release()
+
     def _knowledge_upload(self, parsed):
         from .brain.knowledge import KnowledgeService, MAX_BYTES
         from .brain.admin_store import AdminStore, initial_persona
@@ -498,6 +531,7 @@ class Handler(BaseHTTPRequestHandler):
             "/tools",
             "/audit",
             "/qq",
+            "/avatars",
         }:
             return self._send(404, {"error": "not found"})
         try:

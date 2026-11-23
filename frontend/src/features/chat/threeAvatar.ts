@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
-import modelUrl from '../../assets/avatars/AvatarSample_B.vrm?url';
+import defaultModelUrl from '../../assets/avatars/AvatarSample_B.vrm?url';
 import { avatarPose, type AvatarPoseInput } from './avatarPose';
 
 export type RendererStatus = 'loading' | 'ready' | 'fallback' | 'lost';
@@ -9,7 +9,7 @@ export type AvatarRig = { present: (input: AvatarPoseInput) => void; dispose: ()
 
 /** Local, pinned VRoid model; see assets/avatars/README.md for its separate licence. */
 export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
-  onStatus: (status: RendererStatus) => void): AvatarRig {
+  onStatus: (status: RendererStatus) => void, modelUrl = defaultModelUrl): AvatarRig {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setClearColor(0x11182c, 0);
   renderer.setPixelRatio(Math.min(2, Math.max(1, window.devicePixelRatio || 1)));
@@ -60,7 +60,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
       canvas.dataset.mediaTime = String(pose.mediaTime);
       canvas.dataset.mouthOpen = pose.open.toFixed(3);
       canvas.dataset.viseme = viseme;
-      canvas.dataset.model = 'AvatarSample_B';
+      canvas.dataset.model = modelUrl === defaultModelUrl ? 'AvatarSample_B' : 'imported-vrm';
     } catch { lost = true; onStatus('fallback'); }
   }
   function tick(now: number) {
@@ -108,6 +108,10 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
     else window.addEventListener('resize', resize);
     resize();
     const loader = new GLTFLoader(); loader.register(parser => new VRMLoaderPlugin(parser));
+    loader.manager.setURLModifier(uri => {
+      if (!uri.startsWith('blob:') && !uri.startsWith('data:image/')) throw new Error('External avatar resources are not supported');
+      return uri;
+    });
     void fetch(modelUrl, { signal: controller.signal }).then(response => {
       if (!response.ok) throw new Error('Avatar asset unavailable');
       return response.arrayBuffer();

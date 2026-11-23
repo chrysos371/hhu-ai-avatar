@@ -6,7 +6,7 @@ import { ApiError, apiRequest, formatTime } from "../../lib/api";
 import type { PersonaVersion } from "../../lib/types";
 import { ErrorMessage, PageHeading } from "../../components/QueryState";
 import { useSpeechPlayer } from "./useSpeechPlayer";
-import { SpeechAvatarStage } from "./SpeechAvatarStage";
+import { AppearanceStage } from "../avatars/AppearanceStage";
 import { VoiceInput } from "./VoiceInput";
 import { ChatTrace } from "./ChatTrace";
 import { LocalActionReceipts } from './LocalActionReceipts';
@@ -138,7 +138,7 @@ export function ChatPage() {
         description={`与${name}聊天，点击回复旁的朗读即可听见语音。可以随时停止，也可以只用文字交流。`}
       />
       <div className="speech-panel panel">
-        <SpeechAvatarStage name={name} frameSource={speech.mouthFrames} busy={send.isPending}
+        <AppearanceStage name={name} frameSource={speech.mouthFrames} busy={send.isPending}
           speaking={speech.status === "playing"}
           valence={messages.find((m, i) => (m.id ?? -(i + 1)) === speech.active)?.result?.valence ?? messages.at(-1)?.result?.valence}
           arousal={messages.find((m, i) => (m.id ?? -(i + 1)) === speech.active)?.result?.arousal ?? messages.at(-1)?.result?.arousal} />

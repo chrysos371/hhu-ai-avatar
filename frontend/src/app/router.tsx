@@ -15,6 +15,7 @@ import { RemindersPage } from "../features/reminders/RemindersPage";
 import { ToolsPage } from "../features/tools/ToolsPage";
 import { AuditPage } from "../features/audit/AuditPage";
 import { QQPage } from "../features/qq/QQPage";
+import { AvatarsPage } from "../features/avatars/AvatarsPage";
 export function createRouter() {
   return createBrowserRouter([
     {
@@ -38,6 +39,7 @@ export function createRouter() {
         { path: "/tools", element: <ToolsPage /> },
         { path: "/audit", element: <AuditPage /> },
         { path: "/qq", element: <QQPage /> },
+        { path: "/avatars", element: <AvatarsPage /> },
       ],
     },
   ]);

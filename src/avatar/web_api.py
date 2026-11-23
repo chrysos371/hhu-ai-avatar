@@ -89,6 +89,15 @@ class V1API:
         self.ops = OperationService(self.store)
 
     def handle(self, post, path, query, data):
+        if path == '/avatars' and not post:
+            from .avatar_library import library_for
+            return 200, library_for(self.server, self.memory).listing()
+        if avatar_match := re.fullmatch(r'/avatars/([a-z0-9-]{1,80})/(select|delete)', path):
+            if not post or data:
+                raise OperationError(422, 'invalid_avatar_action')
+            from .avatar_library import library_for
+            library = library_for(self.server, self.memory)
+            return 200, getattr(library, avatar_match[2])(avatar_match[1])
         if path == '/qq/status' and not post:
             import asyncio
             from .channels.qq.health import health
