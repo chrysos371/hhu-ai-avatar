@@ -9,6 +9,14 @@ export type AvatarRig = { present: (input: AvatarPoseInput) => void; dispose: ()
 
 /** Select the arm rotation that lowers each hand in the loaded model's coordinate frame. */
 export function relaxAvatarArms(vrm: VRM) {
+  // Preserve the existing VRM1 setup; its spring solver needs no extra zero-time updates.
+  if (vrm.meta?.metaVersion !== '0') {
+    for (const [name, angle] of [['leftUpperArm', -1.15], ['rightUpperArm', 1.15]] as const) {
+      const arm = vrm.humanoid.getNormalizedBoneNode(name);
+      if (arm) arm.rotation.z = angle;
+    }
+    return;
+  }
   for (const [name, handName, angle] of [
     ['leftUpperArm', 'leftHand', -1.15], ['rightUpperArm', 'rightHand', 1.15],
   ] as const) {
