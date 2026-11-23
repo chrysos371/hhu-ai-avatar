@@ -18,7 +18,18 @@ HHU_AVATAR_DATA_ROOT=/data/Users/zyyh ./scripts/qq.sh --health
 HHU_AVATAR_DATA_ROOT=/data/Users/zyyh ./scripts/qq.sh --run
 ```
 
-实际账号离线时必须重新登录 NapCat/QQ；会话列表可读不代表账号在线。下文是原版接入与验证记录，历史测试数和服务状态不代表此次部署结果。
+实际账号离线时必须重新登录 NapCat/QQ；会话列表可读不代表账号在线。
+
+本机接入记录：新版目录 `/data/Users/zyyh/hhu-ai-avatar-preview-2.0`，分支 `zyyh/qq-on-2.0-20261123`，管理页监听 `127.0.0.1:18768/qq`。
+原两组 QQ 会话及 receipts.db 继续复用原目录，切换前通过 SQLite backup API 备份三库至 `/data/Users/zyyh/runtime/avatar-preview-2.0/qq-backup-before-v2/`。
+旧 QQ worker 已停止，新 worker 与新版页面运行同一源码；原18766后台未改动。运行入口为本用户 runtime 内 `run-services.py`，令牌只引用既有私有文件，不入库。
+只读实测：账号身份匹配但离线、模型就绪、接入服务运行中，未向QQ发送测试消息。需要用户重新登录账号后才能恢复真实收发；未宣称实号收发验收。
+
+验证：115项后端/SDK/工具/受验历史与角色状态测试通过，200项前端测试通过，TypeScript/Vite构建及lint通过。
+一次独立目录真实本地4B生成走 `llm` 且无降级，未发QQ。实际浏览器读取两组会话、显示离线状态，再导航对话页显示Three画布，脚本错误0。
+浏览器记录与截图在上述runtime目录，含私人会话内容的截图不入Git。没有重跑2.0.0完整发布门控，不沿用其批准声称此扩展已完整验收。
+
+下文是原版接入与验证记录，历史测试数和服务状态不代表此次部署结果。
 
 ---
 
