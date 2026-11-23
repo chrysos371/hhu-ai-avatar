@@ -42,6 +42,39 @@ export function optimizeAvatar(vrm: VRM) {
   VRMUtils.combineSkeletons(vrm.scene);
 }
 
+/** Use a cheaper cel shader for this study on an explicitly detected software rasterizer. */
+export function configureStudyMaterials(vrm: VRM, renderer: THREE.WebGLRenderer) {
+  const gl = renderer.getContext();
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  const device = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : '';
+  const study = vrm.scene.getObjectByName('Claude_Book');
+  if (!study || !/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(device)) {
+    renderer.domElement.dataset.renderProfile = 'mtoon';
+    return () => {};
+  }
+  const converted = new Map<THREE.Material, THREE.MeshToonMaterial>();
+  type ToonSource = THREE.Material & { isOutline?: boolean; color?: THREE.Color; map?: THREE.Texture | null };
+  vrm.scene.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const sources = (Array.isArray(object.material) ? object.material : [object.material]) as ToonSource[];
+    if (sources.every(material => material.isOutline)) { object.visible = false; return; }
+    const materials = sources.map(source => {
+      if (!converted.has(source)) {
+        const material = new THREE.MeshToonMaterial({ map: source.map ?? null,
+          transparent: source.transparent, alphaTest: source.alphaTest,
+          opacity: source.opacity, side: source.side, depthWrite: source.depthWrite });
+        if (source.color) material.color = source.color;
+        converted.set(source, material);
+      }
+      return converted.get(source)!;
+    });
+    object.material = Array.isArray(object.material) ? materials : materials[0];
+  });
+  renderer.domElement.dataset.renderProfile = 'software-toon';
+  // New materials/textures are released by deepDispose; release replaced shader programs too.
+  return () => { for (const source of converted.keys()) source.dispose(); };
+}
+
 /** Local, pinned VRoid model; see assets/avatars/README.md for its separate licence. */
 export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
   onStatus: (status: RendererStatus) => void, modelUrl = defaultModelUrl): AvatarRig {
@@ -62,6 +95,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let disposed = false, lost = false, current = initial;
   let vrm: VRM | null = null, head: THREE.Object3D | null = null;
+  let disposeSourceMaterials = () => {};
   let restHead = new THREE.Quaternion();
   let observer: ResizeObserver | null = null, animation = 0, previous = 0;
   const started = performance.now();
@@ -133,7 +167,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
     observer?.disconnect(); window.removeEventListener('resize', resize);
     canvas.removeEventListener('webglcontextlost', contextLost);
     canvas.removeEventListener('webglcontextrestored', contextRestored);
-    if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); vrm = null; }
+    if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); disposeSourceMaterials(); vrm = null; }
     renderer.dispose(); renderer.forceContextLoss(); canvas.dataset.disposed = 'true';
     canvas.remove();
   }
@@ -160,7 +194,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
       const loaded = gltf.userData.vrm as VRM | undefined;
       if (!loaded) { VRMUtils.deepDispose(gltf.scene); throw new Error('Invalid VRM asset'); }
       if (disposed) { VRMUtils.deepDispose(loaded.scene); return; }
-      vrm = loaded; optimizeAvatar(vrm); VRMUtils.rotateVRM0(vrm);
+      vrm = loaded; optimizeAvatar(vrm); disposeSourceMaterials = configureStudyMaterials(vrm, renderer); VRMUtils.rotateVRM0(vrm);
       relaxAvatarArms(vrm);
       vrm.update(0); scene.add(vrm.scene); vrm.scene.updateMatrixWorld(true);
       head = vrm.humanoid.getNormalizedBoneNode('head');
