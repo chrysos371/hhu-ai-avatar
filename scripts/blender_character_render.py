@@ -30,5 +30,5 @@ for name,angle,close in views:
   k=next((k for k in keys if k.name=='Fcl_MTH_A'),None)
   if k:k.value=.8
  target=Vector((0,.025,1.46 if close else .82));dist=3;c.ortho_scale=.48 if close else 1.85
- cam.location=target+Vector((math.sin(angle)*dist,math.cos(angle)*dist,.015));cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler();scene.render.filepath=str(out/(name+'.png'));bpy.ops.render.render(write_still=True)
+ cam.location=target+Vector((math.sin(angle)*dist,-math.cos(angle)*dist,.015));cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler();scene.render.filepath=str(out/(name+'.png'));bpy.ops.render.render(write_still=True)
 (out/'manifest.json').write_text(json.dumps({'source':str(src),'sha256':hashlib.sha256(src.read_bytes()).hexdigest(),'script_sha256':hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),'blender':bpy.app.version_string,'engine':'Cycles CPU, 8 samples','views':[v[0] for v in views]},indent=2))
