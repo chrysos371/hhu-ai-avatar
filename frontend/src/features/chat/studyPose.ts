@@ -43,14 +43,15 @@ export function setStudyPose(vrm: VRM, pose: StudyPose) {
     }
     apply = (next: StudyPose) => {
       for (const [bone, rotation] of rest) bone.quaternion.copy(rotation);
+      vrm.scene.traverse(object => { if (object.name.startsWith('Claude_Book')) object.visible = next === 'book'; });
       update();
       if (next === 'book') {
         const lower = node('leftLowerArm');
         if (lower) {
           const head = point('head'); const hand = point('leftHand');
-          const target = new THREE.Vector3(Math.sign(hand.x || 1) * .17, head.y - .23, .09);
+          const target = new THREE.Vector3(Math.sign(hand.x || 1) * .17, head.y - .14, .09);
           let cost = Infinity; const best = lower.quaternion.clone();
-          for (const z of [-2, -1.7, 1.7, 2]) for (const x of [-.25, .25]) {
+          for (const z of [-3, -2.7, -2.4, -2, -1.7, 1.7, 2, 2.4, 2.7, 3]) for (const x of [-.25, .25]) {
             lower.rotation.set(x, 0, z); update();
             const p = point('leftHand'); const error = p.distanceToSquared(target);
             if (error < cost) { cost = error; best.copy(lower.quaternion); }
