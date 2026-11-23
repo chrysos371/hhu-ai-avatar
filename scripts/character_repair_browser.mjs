@@ -1,6 +1,7 @@
 import {chromium} from '../frontend/node_modules/playwright-core/index.mjs';import fs from 'node:fs/promises';
 const run=process.argv[2];if(!/^repair-v[0-9]+$/.test(run||''))throw Error('explicit candidate required');
-const root=`/data/Users/zyyh/runtime/blender-avatar/runs/${run}`;
+const suffix=process.argv[3];if(suffix&&!/^[a-z0-9-]+$/.test(suffix))throw Error('invalid evidence label');
+const root=`/data/Users/zyyh/runtime/blender-avatar/runs/${run}${suffix?'/'+suffix:''}`;if(suffix)await fs.mkdir(root); 
 try{await fs.access(`${root}/browser-check.json`);throw Error('report already exists')}catch(e){if(e.code!=='ENOENT')throw e}
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
 try{

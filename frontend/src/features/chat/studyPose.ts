@@ -28,9 +28,9 @@ export function setStudyPose(vrm: VRM, pose: StudyPose) {
         const start = point(side + finger + parts[0]);
         const along = point(side + finger + parts[1]).sub(start).normalize();
         const target = finger === 'Thumb'
-          ? point(side + 'IndexProximal').sub(start).normalize().addScaledVector(palm, .4).normalize() : palm;
+          ? point(side + (fist ? 'RingProximal' : 'IndexProximal')).sub(start).normalize().addScaledVector(palm, .4).normalize() : palm;
         const axis = along.clone().cross(target).normalize();
-        const angles = finger === 'Thumb' ? (fist ? [25, 35, 25] : [8, 20, 15])
+        const angles = finger === 'Thumb' ? (fist ? [50, 55, 40] : [8, 20, 15])
           : (fist ? [75, 85, 45] : [24, 32, 20]);
         for (let i = 0; i < parts.length; i++) {
           const bone = node(side + finger + parts[i]); if (!bone?.parent) continue;
