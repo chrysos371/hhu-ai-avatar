@@ -26,6 +26,13 @@ def cpu_marching(level, threshold):
 shim = types.ModuleType('torchmcubes'); shim.marching_cubes = cpu_marching
 sys.modules['torchmcubes'] = shim
 sys.path.insert(0, str(lab/'vendor/TripoSR'))
+import huggingface_hub
+original_download = huggingface_hub.hf_hub_download
+dino_revision = json.loads((lab/'inputs/dino-vitb16-metadata.json').read_text())['sha']
+def pinned_download(repo_id, filename, **kwargs):
+    assert repo_id == 'facebook/dino-vitb16' and filename == 'config.json'
+    return original_download(repo_id, filename, revision=dino_revision, local_files_only=True)
+huggingface_hub.hf_hub_download = pinned_download
 from tsr.system import TSR
 from tsr.utils import resize_foreground
 from tsr.models.isosurface import MarchingCubeHelper
