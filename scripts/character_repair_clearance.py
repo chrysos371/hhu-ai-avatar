@@ -1,7 +1,7 @@
 """Consistent front/back routing per connected lock, preserving scalp attachment."""
 import bpy,pathlib,sys,json,uuid
 from mathutils import Vector,Matrix
-r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');out=r/'runs/repair-v3';out.mkdir(exist_ok=False);sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/repair-v2/character.blend'));hair=bpy.data.objects['Hair001'];rig=bpy.data.objects['Armature'];face=bpy.data.objects['Face'];deps=bpy.context.evaluated_depsgraph_get();surfaces=[bpy.data.objects[n] for n in ['Body','Blouse','Corset','Dress_Ivory']]
+r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');out=r/'runs/repair-v3b';out.mkdir(exist_ok=False);sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/repair-v2/character.blend'));hair=bpy.data.objects['Hair001'];rig=bpy.data.objects['Armature'];face=bpy.data.objects['Face'];deps=bpy.context.evaluated_depsgraph_get();surfaces=[bpy.data.objects[n] for n in ['Body','Blouse','Corset','Dress_Ivory']]
 neighbours=[[] for v in hair.data.vertices]
 for e in hair.data.edges:a,b=e.vertices;neighbours[a].append(b);neighbours[b].append(a)
 world=[hair.matrix_world@v.co for v in hair.data.vertices];seen=set();locks=[]
@@ -22,7 +22,7 @@ for indices in locks:
   p=world[i].copy();x,y,z=p
   if z>1.515:continue
   direction=Vector((0,1 if front else -1,0));origin=Vector((x,-2 if front else 2,z));objects=[face] if z>1.40 else surfaces
-  hits=[p for o in objects if (p:=hit(o,origin,direction)) is not None]
+  hits=[h for o in objects if (h:=hit(o,origin,direction)) is not None]
   if hits:
    ys=[h.y for h in hits];p.y=min(p.y,min(ys)-.008) if front else max(p.y,max(ys)+.015)
   # Side fringe clears the cheek at triangle interiors as well as at its vertices.
