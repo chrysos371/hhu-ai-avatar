@@ -11,5 +11,8 @@ def branch_base(points,distance,branch,warnings):
  return points[near].mean(0)
 mod.branch_base=branch_base
 old='base = [points[b["members"][distance[b["members"]] < b["web"] + 0.08 * b["extent"]]].mean(0) for b in branches]';source=inspect.getsource(mod.measure_hand);assert old in source;source=source.replace(old,'base = [branch_base(points, distance, b, warnings) for b in branches]');exec(compile(source,str(p)+'::sparse-adapter','exec'),mod.__dict__)
+# For headless evidence use the CPU renderer, retaining the exact posed geometry.
+render_source=inspect.getsource(mod.render_views).replace('scene.render.engine = \"BLENDER_WORKBENCH\"', 'scene.render.engine = \"CYCLES\"; scene.cycles.device = \"CPU\"; scene.cycles.samples = 4')
+exec(compile(render_source,str(p)+'::cpu-review','exec'),mod.__dict__)
 if __name__=='__main__':
  args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:];raise SystemExit(mod.main(args))
