@@ -162,3 +162,12 @@ def test_legacy_import_checks_original_hash_and_keeps_attribution(tmp_path):
     record['test']['sha256']='0'*64;(source/'art-index.json').write_text(json.dumps(record))
     with pytest.raises(ValueError,match='hash mismatch'):migrate(source,tmp_path/'never-created.db')
     assert not (tmp_path/'never-created.db').exists()
+
+
+def test_vrm_zero_uses_legacy_bones_and_expression_names(library):
+    raw=model({'extensions':{'VRM':{'specVersion':'0.0','meta':{'author':'Legacy artist','texture':-1},
+        'humanoid':{'humanBones':[{'bone':'head','node':0}]},
+        'blendShapeMaster':{'blendShapeGroups':[{'presetName':'a'}]}}}})
+    asset=library.import_file('legacy.vrm',raw)['asset']
+    assert asset['kind']=='vrm' and asset['mouth_support'] and asset['author']=='Legacy artist'
+    assert not asset['has_thumbnail']
