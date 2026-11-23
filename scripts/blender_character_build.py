@@ -29,8 +29,8 @@ for m in bpy.data.materials:
  if m.name.startswith('MToon Outline'):continue
  if not hasattr(m,'vrm_addon_extension') or not m.vrm_addon_extension.mtoon1.enabled:continue
  mt=m.vrm_addon_extension.mtoon1
- if 'HAIR' in m.name or 'EyeIris' in m.name:
-  tint='hair' if 'HAIR' in m.name else 'iris'
+ if 'HAIR' in m.name or 'EyeIris' in m.name or 'Shoes' in m.name:
+  tint='hair' if 'HAIR' in m.name else 'shoe' if 'Shoes' in m.name else 'iris'
   for tex in [mt.pbr_metallic_roughness.base_color_texture,mt.extensions.vrmc_materials_mtoon.shade_multiply_texture]:
    image=tex.index.source
    if not image:continue
@@ -41,6 +41,7 @@ for m in bpy.data.materials:
     for i in range(0,len(pixels),4):
      r,g,b=pixels[i:i+3];lum=.2126*r+.7152*g+.0722*b
      if tint=='hair':rgb=colorsys.hsv_to_rgb(.061,.70,min(.95,.28+.68*lum))
+     elif tint=='shoe':rgb=colorsys.hsv_to_rgb(.065,.58,.12+.18*lum)
      else:rgb=colorsys.hsv_to_rgb(.735,.23,min(.82,.14+.75*lum))
      pixels[i:i+3]=rgb
     clone.pixels.foreach_set(pixels);clone.pack();recoloured[key]=clone
@@ -72,6 +73,7 @@ def rings(name,profiles,mat,bone,pleat=0,sector=None):
  for k in range(len(profiles)-1):
   for j in range(n):
    q=k*(n+1)+j;faces.append((q,q+1,q+n+2,q+n+1))
+ if profiles[-1][0]<profiles[0][0]:faces=[tuple(reversed(f)) for f in faces]
  o=mesh(name,verts,faces,mat,bone)
  solid=o.modifiers.new('Cloth thickness','SOLIDIFY');solid.thickness=.0015
  # Apply before VRM export to keep physical cloth edges.
@@ -100,11 +102,17 @@ rings('Dress_BlackHem',[(.19,.414,.304),(.135,.436,.323),(.105,.44,.326)],ink,'J
 rings('Dress_GoldHem',[(.19,.417,.307),(.18,.421,.310)],gold,'J_Bip_C_Hips',.018)
 rings('Apron_Copper',[(.965,.121,.096),(.82,.184,.140),(.56,.294,.222),(.28,.399,.295)],copper,'J_Bip_C_Hips',.008,(-.31,.31))
 for a in [-.33,.33]:rings('Apron_GoldTrim',[(.965,.124,.098),(.82,.187,.142),(.56,.297,.225),(.28,.402,.299)],gold,'J_Bip_C_Hips',0,(a-.012,a+.012))
+# Outer skirt panels follow the reference's dark framing; ivory remains visible below.
+for lo,hi in [(.78,2.45),(-2.45,-.78)]:
+ rings('Overdress_Ink',[(.94,.133,.108),(.78,.211,.164),(.55,.312,.232),(.32,.399,.295)],ink,'J_Bip_C_Hips',.012,(lo,hi))
+ for edge in [lo,hi]:rings('Overdress_GoldEdge',[(.94,.137,.112),(.78,.216,.169),(.55,.317,.237),(.32,.404,.300)],gold,'J_Bip_C_Hips',0,(edge-.009,edge+.009))
+ rings('Overdress_GoldHem',[(.33,.401,.297),(.319,.405,.301)],gold,'J_Bip_C_Hips',.012,(lo,hi))
 # White blouse and black structured waist, distinct surfaces.
 rings('Blouse',[(.99,.120,.091),(1.08,.132,.105),(1.18,.153,.108),(1.255,.137,.080),(1.29,.065,.046)],cream,'J_Bip_C_Chest')
-rings('Corset',[(.91,.121,.093),(.97,.119,.093),(1.04,.128,.105),(1.105,.135,.109)],ink,'J_Bip_C_Spine')
-for z in [.93,1.08]:rings('Corset_GoldEdge',[(z,.133 if z>1 else .123,.111 if z>1 else .096),(z+.008,.133 if z>1 else .123,.111 if z>1 else .096)],gold,'J_Bip_C_Spine')
-rings('HighCollar',[(1.275,.052,.046),(1.32,.048,.043)],ivory,'J_Bip_C_UpperChest')
+rings('Corset',[(.91,.151,.118),(.97,.128,.105),(1.04,.140,.115),(1.105,.150,.122)],ink,'J_Bip_C_Spine')
+for z in [.93,1.08]:rings('Corset_GoldEdge',[(z,.149 if z>1 else .146,.124 if z>1 else .119),(z+.008,.149 if z>1 else .146,.124 if z>1 else .119)],gold,'J_Bip_C_Spine')
+rings('ShoulderYoke',[(1.24,.165,.100),(1.275,.130,.075),(1.305,.053,.047)],cream,'J_Bip_C_UpperChest')
+rings('HighCollar',[(1.275,.072,.055),(1.305,.052,.044),(1.33,.047,.042)],ivory,'J_Bip_C_UpperChest')
 # Sleeves follow their actual upper/lower arm bones at rest.
 for side in ['L','R']:
  upper=rig.data.bones[f'J_Bip_{side}_UpperArm'];lower=rig.data.bones[f'J_Bip_{side}_LowerArm']
@@ -131,7 +139,7 @@ for i in range(8):
  a=i*math.tau/8;pos=(math.sin(a)*.017,-.075,1.265+math.cos(a)*.017);o=ornament('CollarFlower',pos,(.005,.004,.013),gold,'J_Bip_C_UpperChest');o.rotation_euler.y=a
 ornament('CollarFlower_Core',(0,-.081,1.265),(.008,.005,.008),copper,'J_Bip_C_UpperChest')
 # Preserve provenance and represent the author's later explicit grant, never label CC0.
-meta=rig.data.vrm_addon_extension.vrm0.meta;meta.title='Claude reference study · Blender v1';meta.author='HHU study; base PerfectSyncSample / hinzka; VRoid base pixiv';meta.license_name='Other';meta.other_license_url='https://github.com/hinzka/52blendshapes-for-VRoid-face/tree/756f5abab7d2295ad5b5dbc2cd86972c388c48d2';meta.version='study-1'
+meta=rig.data.vrm_addon_extension.vrm0.meta;meta.title='Claude reference study · Blender v1';meta.author='HHU study; base PerfectSyncSample / hinzka; VRoid base pixiv';meta.license_name='Other';meta.other_license_url='https://github.com/hinzka/52blendshapes-for-VRoid-face/tree/756f5abab7d2295ad5b5dbc2cd86972c388c48d2';meta.version=stage
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'character.blend'))
 # Original rest pose is preserved for export. Poses only exist in the review process.
 result=bpy.ops.export_scene.vrm(filepath=str(out/'character.vrm'),export_invisibles=False,export_only_selections=False)
