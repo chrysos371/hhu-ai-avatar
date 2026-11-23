@@ -1,3 +1,4 @@
+import { setStudyPose, type StudyPose } from '../src/features/chat/studyPose';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -10,6 +11,7 @@ const camera=new THREE.PerspectiveCamera(32,1,.01,100);camera.position.set(0,.85
 const status=document.querySelector('#status')!;const audio=document.querySelector<HTMLAudioElement>('audio')!;
 let mode='neutral',vrm:any=null,head:any=null,previous=0,frames:any[]=[],animation=0,disposed=false;
 const rest=new THREE.Quaternion();let disposeSourceMaterials=()=>{};
+let lastStudyPose='';
 let chatStatus='loading';let playOnReady=false;let rig:ReturnType<typeof createAvatarRig>|null=null;let showChat=true;let previousMouthKey='';
 function setStage(chat:boolean){showChat=chat;document.querySelector<HTMLElement>('#model')!.parentElement!.hidden=chat;document.querySelector<HTMLElement>('#chat')!.parentElement!.hidden=!chat;if(chat&&!rig){rig=createAvatarRig(document.querySelector<HTMLElement>('#chat')!,{mouth:null},s=>{chatStatus=s;if(s==='ready'&&playOnReady){playOnReady=false;void audio.play()}},'/character.vrm');previousMouthKey=''}else if(!chat&&rig){rig.dispose();rig=null;chatStatus='inactive'}}
 setStage(true);document.querySelector('#show-model')!.addEventListener('click',()=>setStage(false));document.querySelector('#show-chat')!.addEventListener('click',()=>setStage(true));
@@ -25,6 +27,6 @@ document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick
 function tick(t:number){if(disposed)return;animation=requestAnimationFrame(tick);const delta=previous?Math.min(.05,(t-previous)/1000):0;previous=t;metrics.frames++;metrics.mode=mode;metrics.audioTime=audio.currentTime;metrics.paused=audio.paused;
  let mouth:any=null;if(!audio.paused){for(const f of frames){if(f.time>audio.currentTime)break;mouth=f}}else if(mode==='mouth')mouth={time:0,mouth_open:.8,vowel:'a',energy:1};
  const mouthKey=JSON.stringify(mouth)+'|'+audio.paused;if(rig&&mouthKey!==previousMouthKey){rig.present({mouth,speaking:!audio.paused});previousMouthKey=mouthKey;}
- if(vrm&&!showChat){const expr=vrm.expressionManager;for(const n of ['aa','ih','ou','ee','oh','blink'])expr.setValue(n,0);expr.setValue('blink',mode==='blink'?1:mode==='half-blink'?.5:0);if(mouth){const n=({a:'aa',i:'ih',u:'ou',e:'ee',o:'oh'} as any)[mouth.vowel]||'aa';expr.setValue(n,mouth.mouth_open)}head.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,mode==='turn'?.5:0,0)));vrm.update(delta);controls.update();if(!showChat)renderer.render(scene,camera);}metrics.mouth=mouth?.mouth_open??0;metrics.mediaTime=mouth?.time??null;}
+ if(vrm&&!showChat){const nextPose:StudyPose=(['book','fist','lean','leg'].includes(mode)?mode:'rest') as StudyPose;if(nextPose!==lastStudyPose){setStudyPose(vrm,nextPose);lastStudyPose=nextPose;}const expr=vrm.expressionManager;for(const n of ['aa','ih','ou','ee','oh','blink'])expr.setValue(n,0);expr.setValue('blink',mode==='blink'?1:mode==='half-blink'?.5:0);if(mouth){const n=({a:'aa',i:'ih',u:'ou',e:'ee',o:'oh'} as any)[mouth.vowel]||'aa';expr.setValue(n,mouth.mouth_open)}head.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,mode==='turn'?.5:0,0)));vrm.update(delta);controls.update();if(!showChat)renderer.render(scene,camera);}metrics.mouth=mouth?.mouth_open??0;metrics.mediaTime=mouth?.time??null;}
 animation=requestAnimationFrame(tick);
 window.addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(animation);audio.pause();rig?.dispose();controls.dispose();if(vrm)VRMUtils.deepDispose(vrm.scene);disposeSourceMaterials();renderer.dispose();renderer.forceContextLoss()},{once:true});

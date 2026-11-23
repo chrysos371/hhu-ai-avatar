@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
 import defaultModelUrl from '../../assets/avatars/AvatarSample_B.vrm?url';
+import { setStudyPose } from './studyPose';
 import { avatarPose, type AvatarPoseInput } from './avatarPose';
 
 export type RendererStatus = 'loading' | 'ready' | 'fallback' | 'lost';
@@ -203,7 +204,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
       if (!loaded) { VRMUtils.deepDispose(gltf.scene); throw new Error('Invalid VRM asset'); }
       if (disposed) { VRMUtils.deepDispose(loaded.scene); return; }
       vrm = loaded; optimizeAvatar(vrm); disposeSourceMaterials = configureStudyMaterials(vrm, renderer); VRMUtils.rotateVRM0(vrm);
-      relaxAvatarArms(vrm);
+      relaxAvatarArms(vrm); setStudyPose(vrm, 'book');
       vrm.update(0); scene.add(vrm.scene); vrm.scene.updateMatrixWorld(true);
       head = vrm.humanoid.getNormalizedBoneNode('head');
       restHead = head?.quaternion.clone() ?? new THREE.Quaternion();
