@@ -20,12 +20,15 @@ c=bpy.data.cameras.new('Review');cam=bpy.data.objects.new('Review',c);scene.coll
 face=next(o for o in bpy.data.objects if o.type=='MESH' and o.data.shape_keys)
 keys=face.data.shape_keys.key_blocks
 print('KEYS',list(keys.keys()),flush=True)
-views=[('front',0,False),('side',math.pi/2,False),('back',math.pi,False),('face',0,True),('blink',0,True),('mouth',0,True),('turn',.5,True)]
+head=rig.pose.bones['J_Bip_C_Head'];head.rotation_mode='QUATERNION'
+views=[('front',0,False),('side',math.pi/2,False),('back',math.pi,False),('face',0,True),('blink25',0,True),('blink50',0,True),('blink75',0,True),('blink',0,True),('mouth',0,True),('turn',0,True)]
 for name,angle,close in views:
  for k in keys:k.value=0
- if name=='blink':
+ head.rotation_quaternion=Quaternion()
+ if name=='turn':head.rotation_quaternion=Quaternion(head.bone.matrix_local.to_quaternion().inverted()@Vector((0,0,1)),.5)
+ if name.startswith('blink'):
   k=next((k for k in keys if k.name=='Fcl_EYE_Close'),None)
-  if k:k.value=1
+  if k:k.value={'blink25':.25,'blink50':.5,'blink75':.75}.get(name,1)
  if name=='mouth':
   k=next((k for k in keys if k.name=='Fcl_MTH_A'),None)
   if k:k.value=.8
