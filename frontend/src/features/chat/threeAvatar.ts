@@ -62,9 +62,10 @@ export function configureStudyMaterials(vrm: VRM, renderer: THREE.WebGLRenderer)
     // MToon outlines are extra geometry groups on the SAME mesh, not separate meshes.
     const sourceIndices = sources.flatMap((material, index) => material.isOutline ? [] : [index]);
     if (Array.isArray(object.material)) {
-      const groups = object.geometry.groups.filter(group => sourceIndices.includes(group.materialIndex ?? 0));
-      object.geometry.clearGroups();
-      for (const group of groups) object.geometry.addGroup(group.start, group.count, sourceIndices.indexOf(group.materialIndex ?? 0));
+      const geometry = object.geometry as THREE.BufferGeometry;
+      const groups = geometry.groups.filter(group => sourceIndices.includes(group.materialIndex ?? 0));
+      geometry.clearGroups();
+      for (const group of groups) geometry.addGroup(group.start, group.count, sourceIndices.indexOf(group.materialIndex ?? 0));
     }
     const materials = sourceIndices.map(index => {
       const source = sources[index];
