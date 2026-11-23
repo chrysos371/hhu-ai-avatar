@@ -1,14 +1,17 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
+import modelUrl from '../../assets/avatars/AvatarSample_B.vrm?url';
 import { avatarPose, type AvatarPoseInput } from './avatarPose';
 
 export type RendererStatus = 'loading' | 'ready' | 'fallback' | 'lost';
 export type AvatarRig = { present: (input: AvatarPoseInput) => void; dispose: () => void };
 
-/** Project-owned procedural character. No fetched model, textures, or face data. */
+/** Local, pinned VRoid model; see assets/avatars/README.md for its separate licence. */
 export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
   onStatus: (status: RendererStatus) => void): AvatarRig {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
-  renderer.setClearColor(0x0b1625, 0);
+  renderer.setClearColor(0x11182c, 0);
   renderer.setPixelRatio(Math.min(2, Math.max(1, window.devicePixelRatio || 1)));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const canvas = renderer.domElement;
@@ -16,97 +19,84 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
   canvas.style.width = canvas.style.height = '100%';
   canvas.style.display = 'block';
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-1.8, 1.8, 1.8, -1.8, .1, 30);
-  camera.position.set(0, 0, 7);
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const sphere = new THREE.SphereGeometry(1, 32, 24); geometries.add(sphere);
-  function material(color: number) {
-    const value = new THREE.MeshLambertMaterial({ color }); materials.add(value); return value;
-  }
-  const skin = material(0xf3d3bd), hair = material(0x243b52), jacket = material(0x426e88);
-  const shirt = material(0xb0d8df), white = material(0xf0f5f6), iris = material(0x243b52);
-  const mouthMaterial = material(0x824c51), accent = material(0x78bdcd);
-  const root = new THREE.Group(), head = new THREE.Group();
-  scene.add(root); root.add(head);
-  function ellipsoid(parent: THREE.Group, paint: THREE.Material,
-    position: [number, number, number], scale: [number, number, number]) {
-    const mesh = new THREE.Mesh(sphere, paint); mesh.position.set(...position); mesh.scale.set(...scale);
-    parent.add(mesh); return mesh;
-  }
-  ellipsoid(root, jacket, [0, -1.18, -.03], [.69, .68, .34]);
-  ellipsoid(root, shirt, [0, -1.12, .07], [.36, .56, .35]);
-  for (const side of [-1, 1]) {
-    ellipsoid(root, jacket, [side * .70, -1.2, -.03], [.22, .55, .25]);
-    const collar = ellipsoid(root, white, [side * .17, -.83, .35], [.13, .27, .045]);
-    collar.rotation.z = side * .42;
-    ellipsoid(head, skin, [side * .82, .37, 0], [.13, .20, .12]);
-  }
-  ellipsoid(root, accent, [0, -1.14, .43], [.095, .12, .035]);
-  ellipsoid(root, skin, [0, -.64, 0], [.22, .24, .20]);
-  ellipsoid(head, hair, [0, .42, -.18], [.91, 1.01, .61]);
-  ellipsoid(head, skin, [0, .35, 0], [.83, .93, .62]);
-  const cap = new THREE.SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2.3); geometries.add(cap);
-  const hairCap = new THREE.Mesh(cap, hair); hairCap.position.set(0, .40, -.05);
-  hairCap.scale.set(.93, 1.0, .69); head.add(hairCap);
-  const bang = ellipsoid(head, hair, [-.26, 1.04, .47], [.48, .16, .19]); bang.rotation.z = -.35;
-  ellipsoid(head, skin, [0, .28, .625], [.075, .09, .08]);
-  const eyes: THREE.Mesh[] = [], pupils: THREE.Mesh[] = [], brows: THREE.Mesh[] = [];
-  for (const side of [-1, 1]) {
-    eyes.push(ellipsoid(head, white, [side * .30, .46, .608], [.13, .17, .035]));
-    pupils.push(ellipsoid(head, iris, [side * .30, .45, .644], [.06, .095, .025]));
-    ellipsoid(head, white, [side * .30 - .018, .48, .668], [.018, .024, .009]);
-    brows.push(ellipsoid(head, hair, [side * .30, .70, .57], [.15, .025, .025]));
-  }
-  const mouth = ellipsoid(head, mouthMaterial, [0, .015, .605], [.19, .018, .025]);
-  scene.add(new THREE.HemisphereLight(0xe5f6ff, 0x243b52, 2.2));
-  const key = new THREE.DirectionalLight(0xffeee0, 2.4); key.position.set(-3, 4, 6); scene.add(key);
-  const rim = new THREE.DirectionalLight(0x78bdcd, 1.1); rim.position.set(3, 1, -2); scene.add(rim);
+  const camera = new THREE.OrthographicCamera(-.5, .5, .37, -.37, .1, 20);
+  const ambient = new THREE.HemisphereLight(0xfff6ff, 0x8d9fbd, 2.2);
+  const key = new THREE.DirectionalLight(0xfff4ed, 2.1); key.position.set(1, 3, 4);
+  scene.add(ambient, key);
+  const controller = new AbortController();
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let disposed = false, lost = false, current = initial;
-  let observer: ResizeObserver | null = null;
-  function present(input: AvatarPoseInput) {
-    current = input;
-    if (disposed || lost) return;
-    const pose = avatarPose(input);
-    mouth.scale.set(pose.mouthWidth, pose.mouthHeight, .025);
-    head.rotation.z = pose.headRoll;
-    eyes.forEach(eye => { eye.scale.y = .17 * pose.eyeHeight; });
-    pupils.forEach(pupil => { pupil.scale.y = .095 * pose.eyeHeight; });
-    brows.forEach((brow, index) => {
-      brow.rotation.z = (index === 0 ? 1 : -1) * pose.browTilt;
-      brow.position.y = .70 + pose.browLift;
-    });
+  let vrm: VRM | null = null, head: THREE.Object3D | null = null;
+  let restHead = new THREE.Quaternion();
+  let observer: ResizeObserver | null = null, animation = 0, previous = 0;
+  const started = performance.now();
+
+  function draw(now: number) {
+    if (disposed || lost || !vrm) return;
+    const delta = previous ? Math.min(.05, Math.max(0, (now - previous) / 1000)) : 0;
+    previous = now;
+    const elapsed = (now - started) / 1000;
+    const pose = avatarPose(current);
+    const expressions = vrm.expressionManager;
+    // Mouth values depend only on supplied audio frames, including pause/seek.
+    for (const name of ['aa', 'ih', 'ou', 'ee', 'oh']) expressions?.setValue(name, 0);
+    const vowel = current.mouth?.vowel;
+    const viseme = vowel === 'i' ? 'ih' : vowel === 'u' ? 'ou' : vowel === 'e' ? 'ee' : vowel === 'o' ? 'oh' : 'aa';
+    expressions?.setValue(viseme, pose.open);
+    const valence = Number.isFinite(current.valence) ? Math.max(-1, Math.min(1, current.valence ?? 0)) : 0;
+    expressions?.setValue('happy', Math.max(0, valence) * .3);
+    expressions?.setValue('sad', Math.max(0, -valence) * .22);
+    const blinkPhase = elapsed % 4.8;
+    expressions?.setValue('blink', reduceMotion ? 0 : Math.max(0, 1 - Math.abs(blinkPhase - 4.5) / .1));
+    if (head) {
+      const idle = reduceMotion ? 0 : Math.sin(elapsed * .7) * .018;
+      head.quaternion.copy(restHead).multiply(new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(idle * .4, idle, pose.headRoll + idle * .35)));
+    }
+    vrm.update(delta);
     try {
       renderer.render(scene, camera);
       canvas.dataset.renderCount = String(renderer.info.render.frame);
       canvas.dataset.mediaTime = String(pose.mediaTime);
       canvas.dataset.mouthOpen = pose.open.toFixed(3);
-      canvas.dataset.mouthHeight = pose.mouthHeight.toFixed(4);
-    } catch {
-      lost = true; onStatus('fallback');
-    }
+      canvas.dataset.viseme = viseme;
+      canvas.dataset.model = 'AvatarSample_B';
+    } catch { lost = true; onStatus('fallback'); }
+  }
+  function tick(now: number) {
+    animation = 0;
+    if (disposed || lost) return;
+    draw(now);
+    if (!lost) animation = requestAnimationFrame(tick);
+  }
+  function present(input: AvatarPoseInput) {
+    current = input;
+    draw(performance.now());
   }
   function resize() {
     if (disposed) return;
-    const width = Math.max(1, Math.min(4096, host.clientWidth || 240));
-    const height = Math.max(1, Math.min(4096, host.clientHeight || 208));
-    camera.left = -1.8 * width / height; camera.right = -camera.left; camera.updateProjectionMatrix();
-    renderer.setSize(width, height, false); present(current);
+    const width = Math.max(1, Math.min(4096, host.clientWidth || 300));
+    const height = Math.max(1, Math.min(4096, host.clientHeight || 360));
+    camera.left = -.37 * width / height; camera.right = -camera.left;
+    camera.updateProjectionMatrix(); renderer.setSize(width, height, false);
+    draw(performance.now());
   }
   function contextLost(event: Event) {
-    event.preventDefault(); lost = true;
+    event.preventDefault(); lost = true; cancelAnimationFrame(animation); animation = 0;
     if (!disposed) onStatus('lost');
   }
   function contextRestored() {
     if (disposed) return;
-    lost = false; present(current); if (!lost) onStatus('ready');
+    lost = false; previous = 0; draw(performance.now());
+    if (!lost && vrm) { onStatus('ready'); if (!animation) animation = requestAnimationFrame(tick); }
   }
   function dispose() {
     if (disposed) return;
-    disposed = true; observer?.disconnect(); window.removeEventListener('resize', resize);
+    disposed = true; controller.abort(); cancelAnimationFrame(animation); animation = 0;
+    observer?.disconnect(); window.removeEventListener('resize', resize);
     canvas.removeEventListener('webglcontextlost', contextLost);
     canvas.removeEventListener('webglcontextrestored', contextRestored);
-    geometries.forEach(geometry => geometry.dispose()); materials.forEach(paint => paint.dispose());
+    if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); vrm = null; }
     renderer.dispose(); renderer.forceContextLoss(); canvas.dataset.disposed = 'true';
     canvas.remove();
   }
@@ -116,7 +106,32 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
     canvas.addEventListener('webglcontextrestored', contextRestored);
     if (typeof ResizeObserver !== 'undefined') { observer = new ResizeObserver(resize); observer.observe(host); }
     else window.addEventListener('resize', resize);
-    resize(); if (!lost) onStatus('ready');
+    resize();
+    const loader = new GLTFLoader(); loader.register(parser => new VRMLoaderPlugin(parser));
+    void fetch(modelUrl, { signal: controller.signal }).then(response => {
+      if (!response.ok) throw new Error('Avatar asset unavailable');
+      return response.arrayBuffer();
+    }).then(bytes => {
+      if (disposed) return null;
+      return loader.parseAsync(bytes, '');
+    }).then(gltf => {
+      if (!gltf) return;
+      const loaded = gltf.userData.vrm as VRM | undefined;
+      if (!loaded) { VRMUtils.deepDispose(gltf.scene); throw new Error('Invalid VRM asset'); }
+      if (disposed) { VRMUtils.deepDispose(loaded.scene); return; }
+      vrm = loaded; VRMUtils.rotateVRM0(vrm);
+      for (const [name, angle] of [['leftUpperArm', -1.15], ['rightUpperArm', 1.15]] as const) {
+        const arm = vrm.humanoid.getNormalizedBoneNode(name); if (arm) arm.rotation.z = angle;
+      }
+      vrm.update(0); scene.add(vrm.scene); vrm.scene.updateMatrixWorld(true);
+      head = vrm.humanoid.getNormalizedBoneNode('head');
+      restHead = head?.quaternion.clone() ?? new THREE.Quaternion();
+      const target = new THREE.Vector3(0, 1.4, 0);
+      vrm.humanoid.getRawBoneNode('head')?.getWorldPosition(target);
+      camera.position.set(0, target.y - .08, 3);
+      camera.lookAt(0, target.y - .08, 0); resize();
+      if (!lost) { onStatus('ready'); animation = requestAnimationFrame(tick); }
+    }).catch(() => { if (!disposed) { lost = true; onStatus('fallback'); } });
     return { present, dispose };
   } catch (error) { dispose(); throw error; }
 }

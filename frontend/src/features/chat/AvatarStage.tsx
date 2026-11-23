@@ -32,6 +32,8 @@ export function AvatarStage({ name = "角色", mouth, valence = 0, arousal = 0, 
       <path d="m141 218 9 12 9-12-9-7z" fill="#78bdcd" />
     </svg>}
     </div>
+    {renderer === 'loading' && <small className="avatar-credit">正在加载角色…</small>}
     <span className="avatar-caption"><i />{label}</span>
+    {renderer === 'ready' && <small className="avatar-credit">AvatarSample_B · VRoid Project / pixiv</small>}
   </div>;
 }

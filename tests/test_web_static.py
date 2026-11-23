@@ -78,3 +78,19 @@ def test_corrupt_dist_and_external_symlink_do_not_leak(static_server):
     assert b"build" in get("/")[2]
     (dist / "assets/leak.js").symlink_to(dist.parent / "secret.txt")
     assert get("/assets/leak.js")[0] == 404
+
+
+def test_local_vrm_assets_are_served_without_allowing_external_paths(static_server):
+    get, dist = static_server
+    model = dist/'assets/avatar.vrm'
+    model.write_bytes(b'glTF-local-model')
+    status, headers, body = get('/assets/avatar.vrm')
+    assert status == 200 and body == b'glTF-local-model'
+    assert headers['Content-Type'] == 'application/octet-stream'
+    policy = headers['Content-Security-Policy']
+    assert "connect-src 'self' blob:" in policy
+    assert "img-src 'self' data: blob:" in policy
+    assert 'https:' not in policy and "script-src 'self'" in policy
+    assert get('/avatar.vrm')[0] == 404
+    model.unlink(); model.symlink_to(dist.parent/'secret.txt')
+    assert get('/assets/avatar.vrm')[0] == 404

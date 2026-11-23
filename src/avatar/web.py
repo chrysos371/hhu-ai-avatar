@@ -83,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; img-src 'self' data:; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
         )
         try:
             self.end_headers()
@@ -475,6 +475,7 @@ class Handler(BaseHTTPRequestHandler):
                 ".png": "image/png",
                 ".woff2": "font/woff2",
                 ".ico": "image/x-icon",
+                ".vrm": "application/octet-stream",
             }
             if (
                 not target.is_relative_to(root)
