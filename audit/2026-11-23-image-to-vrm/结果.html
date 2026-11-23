@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>单图转三维小样结果</title><style>body{max-width:1000px;margin:40px auto;padding:0 20px;font:16px system-ui;line-height:1.7}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>真实三维已生成，外观未通过</h1><p><a href="http://127.0.0.1:18769/">打开可旋转小样</a></p><pre># 单图转三维验证：本次候选未达 VRM 入库条件
+
+使用旧库 Claude 原图，完成一次免费本地 TripoSR 重建和浏览器实测。**真实三维已跑通，外观还原未通过；尚未实现可用的图片转可动 VRM。** 本结果只针对本图、本配置，不推广为所有免费方案的能力上限。
+
+| 项目 | 实测结果 |
+| --- | --- |
+| 免费/本地 | 本机 A100 推理，无付费 API、无远程付费 GPU |
+| 真三维 | 42,214 顶点、84,440 三角面，三个轴尺寸 0.438×0.545×1.007；浏览器可转动查看侧背 |
+| 纯神经推理 | 1.250 秒；模型加载另 5.928 秒，网格提取另 1.714 秒；不包括下载、环境准备、浏览器 |
+| GPU | UUID GPU-81550800-367d-1855-0f35-c61c274edfdf，torch 2.6.0+cu124，峰值已分配约 2,507 MiB；结束后显存归零 |
+| 外观还原 | **失败**：脸、眼、嘴无法保留插画特征；手和书融合、长发粘连、衣服细节消失，侧背呈融化状。是代理观察，不是独立真人评分 |
+| 人形骨骼/蒙皮 | 未做；外观前置门槛失败，按计划停止该候选 |
+| 眨眼/张嘴/语音口型 | **未实现、未验收**，未将静态 GLB 改名为 VRM |
+| 浏览器 | 正/侧/背、自动旋转可用，JS 异常 0；10.043 秒 252 帧，约 25.09fps。Headless Chromium 软件 WebGL，仅代表采证环境，不代表用户实体 GPU |
+| 形象库 | 未入库，默认仍为 builtin-vroid-b |
+
+预览地址：[本机可旋转小样](http://127.0.0.1:18769/)。已执行 VS Code openExternal 打开。左侧为实际预处理输入，右侧直接显示生成顶点色，无额外打光。
+
+## 失败与修正
+
+第一版 CPU marching-cubes 适配器只控制了轴方向，没有控制绕序，输出负体积。原始 `pilot-v1` 和截图全部保留。另提交预登记修正，仅反转面绕序，未第二次推理、未调阈值/分辨率/模型。修正后为正体积。初版预览还有正面轴和光照影响，因此另保留修正预览证据，不把首轮截图/帧率冒充最终结果。最终几何未做美化或换图。
+
+这次结果证明本机可执行“图片到真实三维”的第一段，但不能据此交付“图片到可动 VRM”。下一步需要先提升重建质量，尤其脸部拓扑与纹理，再接人形蒙皮和真正的 blink/元音变形；给当前糊脸模型加骨架不能解决外观问题。
+
+## 来源和复现材料
+
+- [TripoSR 官方源](https://github.com/VAST-AI-Research/TripoSR/tree/107cefdc244c39106fa830359024f6a2f1c78871)、[模型版本](https://huggingface.co/stabilityai/TripoSR/tree/5b521936b01fbe1890f6f9baed0254ab6351c04a)；代码和权重 MIT。
+- [输入图片作者出处](https://www.pixiv.net/artworks/148186519)，ZipZipPipe。原图 SHA 固定。作者分享声明不推断为统一商业许可。
+- [计划](计划.md)、[后处理修正](后处理修正.md)、[输入冻结](输入冻结.json)、[推理结果](推理结果.json)、[修正记录](绕序修正结果.json)、[最终浏览器记录](浏览器结果.json)。
+- 运行材料：`/data/Users/zyyh/runtime/image3d-lab`；模型：`/data/Users/zyyh/models/image3d/TripoSR`；未将权重/大产物加入 Git。
+- 原始和修正 GLB、正侧背截图、全部日志、环境包清单、元数据均在运行材料目录。模型 SHA256 与 HF 官方 LFS OID 一致 `429e2c6b22a0923967459de24d67f05962b235f79cde6b032aa7ed2ffcd970ee`。
+- 新环境通过 .pth 借用现有训练 torch；pip 曾提示继承环境 lm-format-enforcer 缺 pydantic，本脚本无此依赖，保留限制，不宣称环境全量 pip check 通过。产品 Python 环境未作修改。
+</pre></html>
