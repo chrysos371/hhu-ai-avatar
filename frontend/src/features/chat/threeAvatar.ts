@@ -111,10 +111,22 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
   let restHead = new THREE.Quaternion();
   let observer: ResizeObserver | null = null, animation = 0, previous = 0;
   const started = performance.now();
+  let frameIntervals = 0, frameSamples = 0, softwareScale = 1;
 
   function draw(now: number) {
     if (disposed || lost || !vrm) return;
     const delta = previous ? Math.min(.05, Math.max(0, (now - previous) / 1000)) : 0;
+    if (previous && canvas.dataset.renderProfile?.startsWith('software-')) {
+      frameIntervals += now - previous; frameSamples++;
+      if (frameSamples >= 30) {
+        if (frameIntervals / frameSamples > 45 && softwareScale > .8) {
+          softwareScale = Math.max(.8, softwareScale - .1);
+          renderer.setPixelRatio(softwareScale);
+          renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
+        }
+        frameIntervals = 0; frameSamples = 0;
+      }
+    }
     previous = now;
     const elapsed = (now - started) / 1000;
     const pose = avatarPose(current);
@@ -138,6 +150,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
     try {
       renderer.render(scene, camera);
       canvas.dataset.renderCount = String(renderer.info.render.frame);
+      canvas.dataset.pixelRatio = String(renderer.getPixelRatio());
       canvas.dataset.drawCalls = String(renderer.info.render.calls);
       canvas.dataset.triangles = String(renderer.info.render.triangles);
       canvas.dataset.mediaTime = String(pose.mediaTime);
@@ -206,7 +219,9 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
       const loaded = gltf.userData.vrm as VRM | undefined;
       if (!loaded) { VRMUtils.deepDispose(gltf.scene); throw new Error('Invalid VRM asset'); }
       if (disposed) { VRMUtils.deepDispose(loaded.scene); return; }
-      vrm = loaded; optimizeAvatar(vrm); disposeSourceMaterials = configureStudyMaterials(vrm, renderer); VRMUtils.rotateVRM0(vrm);
+      vrm = loaded; optimizeAvatar(vrm); disposeSourceMaterials = configureStudyMaterials(vrm, renderer);
+      if (canvas.dataset.renderProfile?.startsWith('software-')) renderer.setPixelRatio(1);
+      VRMUtils.rotateVRM0(vrm);
       relaxAvatarArms(vrm); setStudyPose(vrm, 'book');
       vrm.update(0); scene.add(vrm.scene); vrm.scene.updateMatrixWorld(true);
       head = vrm.humanoid.getNormalizedBoneNode('head');
