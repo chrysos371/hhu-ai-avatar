@@ -58,6 +58,8 @@ export function configureStudyMaterials(vrm: VRM, renderer: THREE.WebGLRenderer)
   vrm.scene.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     const sources = (Array.isArray(object.material) ? object.material : [object.material]) as ToonSource[];
+    // Keep the original facial shader for eyelids, eyes and soft skin shading.
+    if (sources.some(material => /Face_|Eye/.test(material.name))) return;
     if (sources.every(material => material.isOutline)) { object.visible = false; return; }
     // MToon outlines are extra geometry groups on the SAME mesh, not separate meshes.
     const sourceIndices = sources.flatMap((material, index) => material.isOutline ? [] : [index]);
@@ -80,7 +82,7 @@ export function configureStudyMaterials(vrm: VRM, renderer: THREE.WebGLRenderer)
     });
     object.material = Array.isArray(object.material) ? materials : materials[0];
   });
-  renderer.domElement.dataset.renderProfile = 'software-toon';
+  renderer.domElement.dataset.renderProfile = 'software-toon-face-mtoon';
   // New materials/textures are released by deepDispose; release replaced shader programs too.
   return () => { for (const source of converted.keys()) source.dispose(); };
 }
