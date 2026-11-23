@@ -48,15 +48,36 @@ export function setStudyPose(vrm: VRM, pose: StudyPose) {
       if (next === 'book') {
         const lower = node('leftLowerArm');
         if (lower) {
-          const head = point('head'); const hand = point('leftHand');
-          const target = new THREE.Vector3(Math.sign(hand.x || 1) * .17, head.y - .34, .12);
-          let cost = Infinity; const best = lower.quaternion.clone();
-          for (const z of [-2.7, -2.4, -2, -1.7, -1.4, -1.1, -.8, -.5, .5, .8, 1.1, 1.4, 1.7, 2, 2.4, 2.7]) for (const x of [-.25, .25]) {
-            lower.rotation.set(x, 0, z); update();
-            const p = point('leftHand'); const error = p.distanceToSquared(target);
-            if (error < cost) { cost = error; best.copy(lower.quaternion); }
+          const head = point('head'); const hand = node('leftHand');
+          const book = vrm.scene.getObjectByName('Claude_Book') as THREE.SkinnedMesh | undefined;
+          if (hand?.parent && book?.isSkinnedMesh) {
+            book.geometry.computeBoundingBox(); const box = book.geometry.boundingBox!;
+            const center = box.getCenter(new THREE.Vector3()); const size = box.getSize(new THREE.Vector3());
+            const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
+              .sort((a, b) => b.dot(size) - a.dot(size));
+            const world = (p: THREE.Vector3) => book.localToWorld(book.applyBoneTransform(0, p.clone()));
+            const faceForward = () => {
+              const c = world(center);
+              const w = world(center.clone().add(axes[0])).sub(c).normalize();
+              const h = world(center.clone().add(axes[1])).sub(c).normalize();
+              const n = w.clone().cross(h).normalize(); h.copy(n).cross(w).normalize();
+              const basis = new THREE.Matrix4().makeBasis(w, h, n);
+              const turn = new THREE.Quaternion().setFromRotationMatrix(basis).invert();
+              const rotation = turn.multiply(hand.getWorldQuaternion(new THREE.Quaternion()));
+              hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rotation));
+              update();
+            };
+            const target = new THREE.Vector3(.08 * Math.sign(point('leftHand').x || 1), head.y - .28, .16);
+            let cost = Infinity; const best = lower.quaternion.clone(), wrist = hand.quaternion.clone();
+            for (const z of [-2.7, -2.4, -2, -1.7, -1.4, -1.1, -.8, -.5, .5, .8, 1.1, 1.4, 1.7, 2, 2.4, 2.7]) {
+              for (const x of [-.55, -.25, 0, .25, .55]) {
+                lower.rotation.set(x, 0, z); update(); faceForward();
+                const error = world(center).distanceToSquared(target);
+                if (error < cost) { cost = error; best.copy(lower.quaternion); wrist.copy(hand.quaternion); }
+              }
+            }
+            lower.quaternion.copy(best); hand.quaternion.copy(wrist); update(); curl('left', false);
           }
-          lower.quaternion.copy(best); update(); curl('left', false);
         }
       } else if (next === 'fist') { curl('left', true); curl('right', true); }
       else if (next === 'lean') { const spine = node('spine'); if (spine) spine.rotation.x = .35; }
