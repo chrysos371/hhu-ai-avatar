@@ -496,6 +496,7 @@ class Handler(BaseHTTPRequestHandler):
             "/reminders",
             "/tools",
             "/audit",
+            "/qq",
         }:
             return self._send(404, {"error": "not found"})
         try:

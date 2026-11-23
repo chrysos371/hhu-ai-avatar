@@ -89,6 +89,13 @@ class V1API:
         self.ops = OperationService(self.store)
 
     def handle(self, post, path, query, data):
+        if path == '/qq/status' and not post:
+            import asyncio
+            from .channels.qq.health import health
+            return 200, asyncio.run(health())
+        if path == '/qq/contexts' or path.startswith('/qq/contexts/'):
+            from .channels.qq.admin_api import handle
+            return handle(self.server, post, path, query, data)
         get = lambda key, default=None: query.get(key, [default])[0]
 
         if not post and path == '/conversation/actions':

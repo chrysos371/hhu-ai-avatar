@@ -27,6 +27,7 @@ export const navigation = [
   { path: "/reminders", label: "提醒", icon: Clock3 },
   { path: "/tools", label: "工具", icon: Wrench },
   { path: "/audit", label: "操作审计", icon: ShieldCheck },
+  { path: "/qq", label: "QQ 会话", icon: MessageSquare },
 ];
 
 export function AppShell() {

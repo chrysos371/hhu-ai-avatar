@@ -141,13 +141,19 @@ def _data(result):
 
 
 class WebAgent:
-    def __init__(self, *, connect=None, max_calls=3, memory_db_path=None, document_roots=None):
+    def __init__(self, *, connect=None, max_calls=3, memory_db_path=None, document_roots=None, allowed_tools=None, system_prompt=None):
         if type(max_calls) is not int or not 1 <= max_calls <= 3:
             raise ValueError('max_calls must be 1..3')
         if connect is None:
             connect = web_session if memory_db_path is None else partial(
                 assistant_session, memory_db_path, document_roots if document_roots is not None else os.getenv('AVATAR_DOCUMENT_ROOTS', ''))
         self.connect, self.max_calls = connect, max_calls
+        known = {t['function']['name'] for t in TOOLS}
+        self.allowed_tools = known if allowed_tools is None else set(allowed_tools)
+        if not self.allowed_tools <= known:
+            raise ValueError('Unknown tool capability')
+        self.tools = [t for t in MODEL_TOOLS if t['function']['name'] in self.allowed_tools]
+        self.system_prompt = _SYSTEM if system_prompt is None else system_prompt
 
     def run(self, user_text: str, llm=None, *, checkpoint=None) -> dict:
         result = asyncio.run(self._run(user_text, llm, checkpoint))
@@ -161,7 +167,7 @@ class WebAgent:
                 checkpoint()
         guard()
         trace, sources, seen, returned = [], {}, set(), []
-        messages = [{'role': 'system', 'content': _SYSTEM}, {'role': 'user', 'content': user_text}]
+        messages = [{'role': 'system', 'content': self.system_prompt}, {'role': 'user', 'content': user_text}]
         reply = ''
 
         async def invoke(session, name, args, routing):
@@ -170,6 +176,8 @@ class WebAgent:
             event = dict(tool=name, arguments=args, routing=routing, status='rejected')
             trace.append(event)
             try:
+                if name not in self.allowed_tools:
+                    raise ValueError('当前渠道不允许此工具。')
                 if name in _WRITE_TOOLS and routing != 'explicit':
                     raise ValueError('提醒写操作只能由当前用户的明确指令触发。')
                 args = REGISTRY.validate(name, args)
@@ -229,7 +237,7 @@ class WebAgent:
                 guard()
                 available = {t.name for t in (await session.list_tools()).tools}
                 guard()
-                required = {tool['function']['name'] for tool in TOOLS if tool['function']['name'] in ('web_search', 'read_webpage')}
+                required = self.allowed_tools & {'web_search', 'read_webpage'}
                 if not required <= available:
                     raise ValueError('MCP服务未提供所需的联网工具。')
                 forced = _intent(user_text, explicit=True)
@@ -249,7 +257,7 @@ class WebAgent:
                             break
                         try:
                             guard()
-                            turn = await asyncio.to_thread(llm.chat_tools, messages, tools=MODEL_TOOLS)
+                            turn = await asyncio.to_thread(llm.chat_tools, messages, tools=self.tools)
                             guard()
                             if not isinstance(turn, dict):
                                 raise ValueError('模型没有返回工具调用结构。')
