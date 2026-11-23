@@ -58,7 +58,15 @@ export function configureStudyMaterials(vrm: VRM, renderer: THREE.WebGLRenderer)
     if (!(object instanceof THREE.Mesh)) return;
     const sources = (Array.isArray(object.material) ? object.material : [object.material]) as ToonSource[];
     if (sources.every(material => material.isOutline)) { object.visible = false; return; }
-    const materials = sources.map(source => {
+    // MToon outlines are extra geometry groups on the SAME mesh, not separate meshes.
+    const sourceIndices = sources.flatMap((material, index) => material.isOutline ? [] : [index]);
+    if (Array.isArray(object.material)) {
+      const groups = object.geometry.groups.filter(group => sourceIndices.includes(group.materialIndex ?? 0));
+      object.geometry.clearGroups();
+      for (const group of groups) object.geometry.addGroup(group.start, group.count, sourceIndices.indexOf(group.materialIndex ?? 0));
+    }
+    const materials = sourceIndices.map(index => {
+      const source = sources[index];
       if (!converted.has(source)) {
         const material = new THREE.MeshToonMaterial({ map: source.map ?? null,
           transparent: source.transparent, alphaTest: source.alphaTest,
