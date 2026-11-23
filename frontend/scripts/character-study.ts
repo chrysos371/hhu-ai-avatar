@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { createAvatarRig } from '../src/features/chat/threeAvatar';
+import { createAvatarRig, relaxAvatarArms } from '../src/features/chat/threeAvatar';
 const host=document.querySelector<HTMLDivElement>('#model')!;
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;host.append(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x252c3d);scene.add(new THREE.HemisphereLight(0xfff6ff,0x8d9fbd,2.2));const key=new THREE.DirectionalLight(0xfff4ed,2.1);key.position.set(1,3,4);scene.add(key);
@@ -13,7 +13,7 @@ let chatStatus='loading';const rig=createAvatarRig(document.querySelector<HTMLEl
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser));
 const metrics:any={loaded:false,frames:0,chatStatus:'loading',mode:'neutral',audioFrames:0};(window as any).study={metrics,apply:(s:string)=>mode=s,probe:()=>({ ...metrics,chatStatus,blink:vrm?.expressionManager.getValue('blink'),aa:vrm?.expressionManager.getValue('aa'),headYaw:head?.rotation.y,canvas:document.querySelector('#chat canvas')?.getAttribute('data-mouth-open')})};
 new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}).observe(host);
-fetch('/character.vrm').then(r=>r.arrayBuffer()).then(b=>loader.parseAsync(b,'')).then(g=>{vrm=g.userData.vrm;(window as any).study.vrm=vrm;VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);head=vrm.humanoid.getNormalizedBoneNode('head');rest.copy(head.quaternion);for(const [n,a] of [['leftUpperArm',-1.15],['rightUpperArm',1.15]] as const){const bone=vrm.humanoid.getNormalizedBoneNode(n);if(bone)bone.rotation.z=a}metrics.loaded=true;metrics.expressions=vrm.expressionManager.expressions.map((e:any)=>e.expressionName);metrics.bones=Object.keys(vrm.humanoid.rawHumanBones).length;status.textContent='Blender 初稿 · 可转动查看，右侧使用现有对话页口型渲染器';}).catch(e=>{status.textContent=String(e);metrics.error=String(e)});
+fetch('/character.vrm').then(r=>r.arrayBuffer()).then(b=>loader.parseAsync(b,'')).then(g=>{vrm=g.userData.vrm;(window as any).study.vrm=vrm;VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);head=vrm.humanoid.getNormalizedBoneNode('head');rest.copy(head.quaternion);relaxAvatarArms(vrm);metrics.loaded=true;metrics.expressions=vrm.expressionManager.expressions.map((e:any)=>e.expressionName);metrics.bones=Object.keys(vrm.humanoid.rawHumanBones).length;status.textContent='Blender 初稿 · 可转动查看，右侧使用现有对话页口型渲染器';}).catch(e=>{status.textContent=String(e);metrics.error=String(e)});
 fetch('/speech.json').then(r=>r.json()).then(d=>{frames=d.frames;metrics.audioFrames=frames.length;document.querySelector('#audio-note')!.textContent='实际朗读音频 · '+frames.length+' 个声学口型帧，按播放时间驱动';});
 document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b=>b.onclick=()=>{audio.pause();mode=b.dataset.mode!;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('selected',x===b))});
 document.querySelector<HTMLButtonElement>('#play')!.onclick=()=>{mode='neutral';void audio.play()};

@@ -7,6 +7,26 @@ import { avatarPose, type AvatarPoseInput } from './avatarPose';
 export type RendererStatus = 'loading' | 'ready' | 'fallback' | 'lost';
 export type AvatarRig = { present: (input: AvatarPoseInput) => void; dispose: () => void };
 
+/** Select the arm rotation that lowers each hand in the loaded model's coordinate frame. */
+export function relaxAvatarArms(vrm: VRM) {
+  for (const [name, handName, angle] of [
+    ['leftUpperArm', 'leftHand', -1.15], ['rightUpperArm', 'rightHand', 1.15],
+  ] as const) {
+    const arm = vrm.humanoid.getNormalizedBoneNode(name);
+    const hand = vrm.humanoid.getRawBoneNode(handName);
+    if (!arm) continue;
+    arm.rotation.z = angle;
+    vrm.update(0); vrm.scene.updateMatrixWorld(true);
+    if (!hand) continue;
+    const firstY = hand.getWorldPosition(new THREE.Vector3()).y;
+    arm.rotation.z = -angle;
+    vrm.update(0); vrm.scene.updateMatrixWorld(true);
+    const otherY = hand.getWorldPosition(new THREE.Vector3()).y;
+    if (firstY <= otherY) arm.rotation.z = angle;
+  }
+  vrm.update(0);
+}
+
 /** Local, pinned VRoid model; see assets/avatars/README.md for its separate licence. */
 export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
   onStatus: (status: RendererStatus) => void, modelUrl = defaultModelUrl): AvatarRig {
@@ -124,9 +144,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
       if (!loaded) { VRMUtils.deepDispose(gltf.scene); throw new Error('Invalid VRM asset'); }
       if (disposed) { VRMUtils.deepDispose(loaded.scene); return; }
       vrm = loaded; VRMUtils.rotateVRM0(vrm);
-      for (const [name, angle] of [['leftUpperArm', -1.15], ['rightUpperArm', 1.15]] as const) {
-        const arm = vrm.humanoid.getNormalizedBoneNode(name); if (arm) arm.rotation.z = angle;
-      }
+      relaxAvatarArms(vrm);
       vrm.update(0); scene.add(vrm.scene); vrm.scene.updateMatrixWorld(true);
       head = vrm.humanoid.getNormalizedBoneNode('head');
       restHead = head?.quaternion.clone() ?? new THREE.Quaternion();
