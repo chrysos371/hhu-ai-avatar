@@ -1,5 +1,7 @@
 import {chromium} from '../frontend/node_modules/playwright-core/index.mjs';import fs from 'node:fs/promises';
-const root='/data/Users/zyyh/runtime/blender-avatar/runs/repair-v4';
+const run=process.argv[2];if(!/^repair-v[0-9]+$/.test(run||''))throw Error('explicit candidate required');
+const root=`/data/Users/zyyh/runtime/blender-avatar/runs/${run}`;
+try{await fs.access(`${root}/browser-check.json`);throw Error('report already exists')}catch(e){if(e.code!=='ENOENT')throw e}
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(String(e)));
