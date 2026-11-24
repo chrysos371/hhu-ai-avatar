@@ -5,7 +5,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');name=sys.argv[sys.argv.index('--')+1] if '--' in sys.argv else 'motion-v41';out=r/'runs'/name;out.mkdir(exist_ok=False);sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/motion-v39/character.blend'));rig=bpy.data.objects['Armature'];face=bpy.data.objects['Face'];report={}
 if 'HairFlower_Core' in bpy.data.objects:bpy.data.objects.remove(bpy.data.objects['HairFlower_Core'],do_unlink=True)
-points=[face.matrix_world@v.co for v in face.data.vertices];skin_slots={i for i,m in enumerate(face.data.materials) if 'Face_00_SKIN' in m.name};skin_faces=[tuple(p.vertices) for p in face.data.polygons if p.material_index in skin_slots];skin=BVHTree.FromPolygons(points,skin_faces)
+points=[face.matrix_world@v.co for v in face.data.shape_keys.key_blocks[0].data];skin_slots={i for i,m in enumerate(face.data.materials) if 'Face_00_SKIN' in m.name};skin_faces=[tuple(p.vertices) for p in face.data.polygons if p.material_index in skin_slots];skin=BVHTree.FromPolygons(points,skin_faces)
 def front_y(x,z):
  p,n,i,d=skin.ray_cast(Vector((x,-2,z)),Vector((0,1,0)));return p.y if p is not None else None
 fringe=bpy.data.objects['Art_Fringe'];uv=fringe.data.uv_layers.active;value={}
@@ -43,7 +43,10 @@ for seed in range(len(nb)):
  q=np.array([hair.data.vertices[i].co[:] for i in part])
  if q[:,1].mean()<0 and q[:,2].min()<1.2 and q[:,2].max()>1.5:
   for i in part:
-   p=hair.data.vertices[i].co;t=max(0,min(1,(1.25-p.z)/.34));p.x-=math.copysign(.035*t*math.sin(t*math.pi*.5),p.x);p.y+=.025*t
+   p=hair.data.vertices[i].co;t=max(0,min(1,(1.25-p.z)/.34));p.x-=math.copysign(.035*t*math.sin(t*math.pi*.5),p.x);p.y+=.025*t;root=max(0,min(1,(p.z-1.49)/.065));root=root*root*(3-2*root);p.x-=math.copysign(.014*root,p.x);p.y+=.015*root
+ elif q[:,1].mean()>=0 and q[:,2].min()<1.0:
+  for i in part:
+   p=hair.data.vertices[i].co;t=max(0,min(1,(1.22-p.z)/.56));p.x+=math.copysign(.034*math.sin(math.pi*.95*t)*t+.014*math.sin(math.pi*1.8*t)*t,p.x);p.y+=.025*t*t
 # Continuous rear hair foundation closes the gaps left by the stock short-hair removal.
 profiles=[(1.54,.118,.113,.010),(1.48,.132,.112,.030),(1.38,.155,.095,.092),(1.22,.170,.055,.138),(.99,.185,.037,.162),(.81,.193,.025,.177)];verts=[];faces=[];uvs=[];n=72
 for k,(z,rx,ry,cy) in enumerate(profiles):
@@ -68,7 +71,7 @@ for v in data.vertices:
 o.modifiers.new('Armature','ARMATURE').object=rig;bpy.context.view_layer.objects.active=o;solid=o.modifiers.new('Hair foundation thickness','SOLIDIFY');solid.thickness=.001;bpy.ops.object.modifier_apply(modifier=solid.name);bm=bmesh.new();bm.from_mesh(o.data);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(o.data);bm.free();report['foundation_vertices']=len(o.data.vertices)
 # Make brows actual expressive geometry. Preserve all original keys, UVs and skinning for other parts.
 old=face.data;group_names=[g.name for g in face.vertex_groups];old_mats=list(old.materials);brow_slots={i for i,m in enumerate(old_mats) if 'FaceBrow' in m.name};brow_ids=sorted({i for p in old.polygons if p.material_index in brow_slots for i in p.vertices});kept_polys=[p for p in old.polygons if p.material_index not in brow_slots];keep=sorted({i for p in kept_polys for i in p.vertices});remap={old:new for new,old in enumerate(keep)}
-key_data=[{'name':k.name,'co':np.array([v.co[:] for v in k.data]),'relative':k.relative_key.name,'min':k.slider_min,'max':k.slider_max} for k in old.shape_keys.key_blocks];basis=key_data[0]['co'];weights=[[(g.group,g.weight) for g in v.groups] for v in old.vertices];vertices=[tuple(old.vertices[i].co) for i in keep];polygons=[tuple(remap[i] for i in p.vertices) for p in kept_polys];material_ids=[p.material_index for p in kept_polys];uv_layers={layer.name:[tuple(layer.data[li].uv) for p in kept_polys for li in p.loop_indices] for layer in old.uv_layers};original_polys=len(polygons);inverse=face.matrix_world.inverted();new_points=[];new_faces=[]
+key_data=[{'name':k.name,'co':np.array([v.co[:] for v in k.data]),'relative':k.relative_key.name,'min':k.slider_min,'max':k.slider_max} for k in old.shape_keys.key_blocks];basis=key_data[0]['co'];weights=[[(g.group,g.weight) for g in v.groups] for v in old.vertices];vertices=[tuple(basis[i]) for i in keep];polygons=[tuple(remap[i] for i in p.vertices) for p in kept_polys];material_ids=[p.material_index for p in kept_polys];uv_layers={layer.name:[tuple(layer.data[li].uv) for p in kept_polys for li in p.loop_indices] for layer in old.uv_layers};original_polys=len(polygons);inverse=face.matrix_world.inverted();new_points=[];new_faces=[]
 for sign in [-1,1]:
  start=len(new_points);steps=20
  for j in range(steps+1):
@@ -100,6 +103,7 @@ for source in key_data:
  for point,value in zip(key.data,co):point.co=value
 for source in key_data:face.data.shape_keys.key_blocks[source['name']].relative_key=face.data.shape_keys.key_blocks[source['relative']]
 bm=bmesh.new();bm.from_mesh(face.data);bm.faces.ensure_lookup_table();bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces)[original_polys:]);bm.to_mesh(face.data);bm.free();report['brows']={'replaced_material_planes':len(brow_ids),'new_stroke_vertices':len(new_points),'keys_preserved':len(key_data),'morph_motion':'three-neighbor interpolation of original brow displacements'}
+error=float(np.linalg.norm(np.array([v.co[:] for v in face.data.shape_keys.key_blocks[0].data])[:offset]-basis[keep],axis=1).max());report['retained_face_basis_max_error_m']=error;assert error<1e-7,error
 # Replace the first pass's stiff polygon fans with softly corrugated, curved cloth folds.
 for obj in list(bpy.data.objects):
  if obj.name.startswith('Art_Detail_J_Bip_C_UpperChest_Art_WarmSilk'):
