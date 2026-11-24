@@ -10,6 +10,8 @@ const q = () => new THREE.Quaternion();
 type Role = VRMHumanBoneName;
 export class AvatarMotion {
   private mixer: THREE.AnimationMixer;
+  private poseRoot = new THREE.Group();
+  private poseNodes = new Map<Role, THREE.Object3D>();
   private base = new Map<Role, THREE.Quaternion>();
   private actions = new Map<string, THREE.AnimationAction>();
   private active: THREE.AnimationAction;
@@ -23,10 +25,14 @@ export class AvatarMotion {
   mode: string = 'rest';
   constructor(private vrm: VRM) {
     this.book = vrm.scene.getObjectByName('Claude_Book') as THREE.SkinnedMesh;
-    this.mixer = new THREE.AnimationMixer(vrm.scene);
     for (const role of Object.keys(vrm.humanoid.normalizedHumanBones) as Role[]) {
       const bone = this.node(role); if (bone && role !== 'head') this.base.set(role, bone.quaternion.clone());
     }
+    for (const [role, rotation] of this.base) {
+      const source = this.node(role)!; const proxy = new THREE.Object3D(); proxy.name = source.name;
+      proxy.position.copy(source.position); proxy.quaternion.copy(rotation); this.poseRoot.add(proxy); this.poseNodes.set(role, proxy);
+    }
+    this.mixer = new THREE.AnimationMixer(this.poseRoot);
     this.book.geometry.computeBoundingBox(); const size = this.book.geometry.boundingBox!.getSize(v());
     this.gripAxis = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
       .sort((a, b) => b.dot(size) - a.dot(size));
@@ -96,7 +102,10 @@ export class AvatarMotion {
     const animation = gltf.userData.vrmAnimations?.[0] as VRMAnimation | undefined;
     if (!animation) throw new Error('No humanoid VRMA animation');
     if (this.dead || revision !== this.loadRevision) return;
-    const clip = createVRMAnimationClip(animation, this.vrm); clip.name = 'imported-vrma';
+    const clip = createVRMAnimationClip(animation, this.vrm);
+    const names = new Set([...this.poseNodes.values()].map(n => n.name));
+    clip.tracks = clip.tracks.filter(track => names.has(track.name.split('.')[0]));
+    if (!clip.tracks.length) throw new Error('VRMA has no supported body tracks'); clip.name = 'imported-vrma';
     const previous = this.actions.get('imported'); if (previous && previous !== this.active) this.mixer.uncacheAction(previous.getClip());
     const action = this.mixer.clipAction(clip); this.actions.set('imported', action); this.switchAction('imported', action);
   }
@@ -114,7 +123,10 @@ export class AvatarMotion {
   }
   update(delta: number) {
     if (this.dead) return;
-    this.time += delta; this.mixer.update(delta); this.sync();
+    this.time += delta; this.mixer.update(delta);
+    // Mixer owns proxies; procedural IK never feeds back into the mixer's cached constant tracks.
+    for (const [role, proxy] of this.poseNodes) { const bone = this.node(role)!; bone.quaternion.copy(proxy.quaternion); if (role === 'hips') bone.position.copy(proxy.position); }
+    this.sync();
     for (const item of this.retiring) item.remaining -= delta;
     const done = this.retiring.filter(item => item.remaining <= 0);
     for (const item of done) item.action.stop(); this.retiring = this.retiring.filter(item => item.remaining > 0);
@@ -135,7 +147,7 @@ export class AvatarMotion {
   report() { return { mode: this.mode, time: this.time, transitionActions: this.retiring.length,
     bookWeight: this.actions.get('book')!.isRunning() ? this.actions.get('book')!.getEffectiveWeight() : 0, ikErrorM: this.ikError,
     authoredClips: [...this.actions.keys()].filter(k => k !== 'imported'), source: 'project-authored VRMAnimation humanoid tracks + AnimationMixer; optional VRMA loader' }; }
-  dispose() { this.dead = true; this.loadRevision++; this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.vrm.scene); }
+  dispose() { this.dead = true; this.loadRevision++; this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.poseRoot); }
 }
 export function studyMotion(vrm: VRM) {
   if (!vrm.scene.getObjectByName('Claude_Book')) return undefined;
