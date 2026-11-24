@@ -16,7 +16,7 @@ for side in ['L','R']:
    p=to_arm@v.co;target=root+linear@(p-root);delta=(target-p)*weight;v.co=to_local@(p+delta);changed.append(v.index);maxdelta=max(maxdelta,delta.length)
   return {'changed_vertices':changed,'max_displacement_m':maxdelta}
  report[side]={'rotation_degrees':float(args[1]),'length_scale':scale,'Body':deform(body),'authoring_backup':deform(bpy.data.objects['HHU_CoveredBody_AuthoringBackup'])}
- changes[side]=[(n,root+linear@(rig.data.bones[n].head_local-root),root+linear@(rig.data.bones[n].tail_local-root),rotation@rig.data.bones[n].z_axis) for n in names]
+ changes[side]=[(n,root+linear@(rig.data.bones[n].head_local-root),root+linear@(rig.data.bones[n].tail_local-root),rotation@(rig.data.bones[n].matrix_local.to_3x3()@Vector((0,0,1)))) for n in names]
 bpy.context.view_layer.objects.active=rig;rig.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
 for side,rows in changes.items():
  for name,head,tail,z in rows:
