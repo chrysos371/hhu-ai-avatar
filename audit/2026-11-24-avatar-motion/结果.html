@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>motion-v21 绑定与动作验证</title><style>body{max-width:1120px;margin:32px auto;padding:0 20px;font:16px/1.75 system-ui;color:#253047;background:#f5f7fb}h1{font-size:27px}h2{margin-top:32px}table{border-collapse:collapse;width:100%;font-size:14px;background:white}td,th{border:1px solid #ccd4df;padding:10px;vertical-align:top;text-align:left}a{color:#175baf}code{overflow-wrap:anywhere;background:#e9edf5;padding:2px 4px}p,li{overflow-wrap:anywhere}@media(max-width:700px){table{display:block;overflow:auto}}</style><body><h1>绑定、标准动作、持书与动态验证结果</h1>
+<p>日期：2026-11-24（Asia/Shanghai）。最终候选 <strong>motion-v21</strong>；四项控制与验证已实现，手部严格握拳仍有提示，不能宣称所有手部检查完全通过。人物美观、服饰纹样和精细建模不在本轮范围。</p>
+<p><a href="http://127.0.0.1:18770/">打开本机预览</a> · <a href="结果.html">HTML 报告</a> · <a href="验证摘要.json">结构化摘要</a> · <a href="../../docs/角色动作与绑定.md">运行说明</a></p>
+<h2>实现与验收</h2>
+<table><tbody>
+<tr><th>用户要求</th><th>实际修改</th><th>最终验证及限制</th></tr>
+<tr><td>手部、衣服基础变形</td><td>校正关节/权重和网格坐标转换，最多四骨影响；袖口增 3 mm 余量；固定服装身体覆盖裁切，保留本轮遮罩前备份；裙摆辅助骨跟随实际腿方向</td><td>两手 relax/grip/fist 没有折叠/拉伸告警；严格握拳仍有两侧拇指目标各约 14 mm 的提示，以及 6 条采样/关节估计提示。五个姿态衣服与可见身体三角网格穿插 spots 均为 0</td></tr>
+<tr><td>标准动画及过渡</td><td>humanoid 动画轨道 → VRMAnimationClip → AnimationMixer，0.35 秒过渡；代理姿态隔离 IK；真正 VRMA 导入与取消</td><td>五种自制片段已使用；真实嵌入式 VRMA 测试文件经上传入口播放成功；自然状态取消与异步迟到取消均通过。未把自制动作声称为下载的开源动作资产</td></tr>
+<tr><td>持书 IK、固定抓握及接触</td><td>解析双骨 IK、稳定肘平面、固定手势、挂接/释放相位；书本刚体跟手；去除角度枚举</td><td>连续动作里书与躯干无深入，挂接期至少三指距书 ≤3 mm，各指深入 &lt;3 mm；静态近景食指最深约 1.80 mm，未声称零穿入。接触是实际蒙皮点与保守书本 OBB 检查，不是精确手指三角形碰撞</td></tr>
+<tr><td>动态碰撞、连续动作、真实 GPU</td><td>六条长发链/12 关节、身体球碰撞、≤1/90 秒子步；不在动作切换时清零；检查过渡、转头及返回</td><td>1440 步、72 组动态采样通过；真实 A100 WebGL 约 59.92 fps。配置的 9 个球碰撞体内，发梢最大瞬时深入约 1.43 mm，稳定后为 0；不是所有发束/衣服三角形的全域碰撞证明</td></tr>
+</tbody></table>
+<p>五个完整网格姿态是自然、持书、握拳、弯腰、抬腿。衣服边拉伸检查使用“倍率 &gt;1.5 且绝对伸长 &gt;3 mm”的门限，72 组动态采样均无超限边。身体覆盖遵循固定服饰遮罩方法，<strong>不是完整布料模拟</strong>；换装时必须重新处理覆盖和绑定。原始完整底模另有保留，隐藏备份只代表本轮裁切前身体。</p>
+<h2>测试证据</h2>
+<ul>
+<li>前端 <strong>41 个文件、205 项测试通过</strong>，包含解析双骨 IK 的层级坐标、不可达目标与稳定性测试；ESLint 和生产构建通过。构建仍有 Vite 体积提示。</li>
+<li>连续测试使用固定 <code>dt=1/60</code>，12 段模式各 90 步，之后 360 步返回；所有骨骼有限值，最大手部单步位移 16.89 mm。胸部局部坐标的返回误差约 <code>1.11e-16 m</code>；世界坐标约 3.07 mm，包含保留的呼吸位移，不能混为漂移归零。</li>
+<li>实际网页播放语音产生 10 个非零口型采样，暂停口型为 0；独立 480 步转头/弹簧检查无非有限值，稳定阶段位移为 0。390 px 移动视口无横向溢出，浏览器 pageerror 为 0。</li>
+<li>全模型中性完整性：保留的 5071 个原始身体顶点最大修改 0.600 mm，小于事先设定的 0.700 mm 预算；124 个面部形态键哈希完全相同。面部 10 组表情扫描无新增折叠/退化问题；刚体 2/2 通过，rig-audit 机械发现为 0。VRM 静态检查错误/警告均为 0，但该工具对 VRM 0.x 的检查范围有限。</li>
+<li>Lida 手部报告仍保留掌面接触曲线等原始记录；“没有折叠告警”不等于所有自交和接触曲线为 0，也不等于严格握拳完全通过。</li>
+<li>证据清单绑定最终 10 个源文件/动画和 28 张原生渲染或网页截图，<strong>38/38 哈希一致</strong>，没有修图。最终预览 18770 的模型、脚本哈希与性能测量一致。</li>
+<li>主应用 18768 仍加载 <code>AvatarSample_B</code>，渲染正常、无 pageerror；数据库默认选择仍是 <code>builtin-vroid-b</code>。未自动加入或激活此候选。</li>
+</ul>
+<h2>性能实测</h2>
+<p>两次测量均使用最终模型与脚本，预热 5 秒、取样约 7 秒，单可见对话画布。测量运行在共享服务器，不是隔离 GPU 压测，也不是用户电脑。</p>
+<table><tbody>
+<tr><th>运行环境</th><th>实际 renderer</th><th>画质与实际画布</th><th>fps</th></tr>
+<tr><td>真实硬件</td><td>ANGLE / NVIDIA A100-PCIE-40GB / OpenGL ES 3.2</td><td>MToon，440×480，DPR 1，66 draw calls</td><td><strong>59.92</strong></td></tr>
+<tr><td>软件降级</td><td>ANGLE / SwiftShader Vulkan</td><td>身体简化 Toon、脸部 MToon，352×384，DPR 0.8，39 draw calls</td><td><strong>23.36</strong></td></tr>
+</tbody></table>
+<p>两种画质不同，不计算性能提升倍数。硬件约 60 fps 受到当前刷新节拍限制，不能推广到任意分辨率或复杂场景。真实用户电脑 GPU、任意外部 VRMA、大幅快速动作和换装仍未验收。单独 VRM 包含骨架/表情/弹簧，不携带本应用 IK、动作控制及裙摆驱动代码。</p>
+<h2>发现并拒绝的错误版本</h2>
+<p>本轮早期手部修改曾把 armature 坐标直接写入 Body 的 mesh 局部坐标；Body 的对象矩阵是 Z 轴旋转 180°，不是单位矩阵。结果 <strong>16 个顶点最大偏离 1.285 m</strong>，局部手部掩码反而漏掉这些顶点。这是实质错误，相关中间候选包括 <code>motion-v16</code> 至 <code>motion-v18</code> <strong>不得交付</strong>，旧性能数据也不用于本轮结论。</p>
+<p>最终使用 <code>mesh.matrix_world.inverse @ rig.matrix_world @ armature_point</code> 转换，在正确坐标系重算权重，再制作服饰覆盖；补上全模型中性差异及实际蒙皮手部区域检查。负对照对保留的错误 v16 模型检出 <strong>16 个逃逸顶点</strong>，最终 v21 为 <strong>0</strong>，说明新增检查能抓到原来的错误，而非仅在好模型上走过场。</p>
+<p>所有失败和中间报告保留。曾因隐藏对象未求值的 <code>matrix_world</code> 缓存导致完整性检查误报，改为从 parent/basis/parent_inverse 派生矩阵后复测通过；未放宽预算。重复检查尝试被工具“禁止覆盖既有输出”拒绝的日志也保留，最终结论来自已存在、输入哈希匹配的报告。</p>
+<h2>文件与来源</h2>
+<p>最终源、导出和原始报告统一位于 <a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21"><code>motion-v21</code></a>。主要文件：</p>
+<ul>
+<li><a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/character.blend">Blender 源</a>、<a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/character-web.vrm">VRM</a>、<a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/book-close/book.png">持书近景</a>。</li>
+<li><a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/continuous/report.json">连续动作</a>、<a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/hand-check.json">手部报告</a>、<a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/full-model-integrity.json">完整性</a>、<a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/integrity-control.json">负对照</a>。</li>
+<li><a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/benchmark-gpu.json">真实 GPU</a>、<a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/benchmark-software.json">软件</a>、<a href="/data/Users/zyyh/runtime/blender-avatar/runs/motion-v21/evidence-delivery-verify.json">证据验证</a>。</li>
+</ul>
+<p>VRM SHA-256：<code>4154a117ede7c11770a2c5df68af3d6a21abaffb3ce2eacb781b66d89433401a</code>。预览包 SHA-256：<code>92f6202242a241839f0271f3d002b54b74b41f6ae9ab7ab388ce3e946ad8eb93</code>。</p>
+<p>实际使用 Lida / <a href="https://github.com/Lida-V/3DCharaMakeSkills-Lida/tree/e26da096da42bdaf69c5d408578087f06085c618">3DCharaMakeSkills-Lida</a> 的分部制作及手骨、权重、穿插、表情、证据工具；<a href="/data/Users/zyyh/skills/lida-avatar-workflow/SKILL.en.md">本机 skill</a>。适配器保留 GPL 来源及许可证，未使用其附带的限制再分发参考模型。运行依赖 <a href="https://github.com/pixiv/three-vrm">pixiv/three-vrm</a> 与 <a href="https://threejs.org/docs/#api/en/animation/AnimationMixer">Three.js AnimationMixer</a>，身体覆盖参考 <a href="https://vroid.pixiv.help/hc/en-us/articles/4405516267033-How-to-use-Skin-Masks">VRoid Skin Masks</a>。无付费生成服务，素材归属见 <a href="../../NOTICE-avatar.md">NOTICE</a>。</p></body></html>
