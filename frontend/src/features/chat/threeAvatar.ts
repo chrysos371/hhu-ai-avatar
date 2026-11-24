@@ -1,3 +1,4 @@
+import { advanceAvatar, disposeStudyMotion } from './avatarMotion';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
@@ -146,7 +147,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
       head.quaternion.copy(restHead).multiply(new THREE.Quaternion().setFromEuler(
         new THREE.Euler(idle * .4, idle, pose.headRoll + idle * .35)));
     }
-    vrm.update(delta);
+    advanceAvatar(vrm, delta);
     try {
       renderer.render(scene, camera);
       canvas.dataset.renderCount = String(renderer.info.render.frame);
@@ -192,7 +193,7 @@ export function createAvatarRig(host: HTMLElement, initial: AvatarPoseInput,
     observer?.disconnect(); window.removeEventListener('resize', resize);
     canvas.removeEventListener('webglcontextlost', contextLost);
     canvas.removeEventListener('webglcontextrestored', contextRestored);
-    if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); disposeSourceMaterials(); vrm = null; }
+    if (vrm) { disposeStudyMotion(vrm); scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); disposeSourceMaterials(); vrm = null; }
     renderer.dispose(); renderer.forceContextLoss(); canvas.dataset.disposed = 'true';
     canvas.remove();
   }

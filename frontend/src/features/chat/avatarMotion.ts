@@ -118,7 +118,7 @@ export class AvatarMotion {
     for (const item of this.retiring) item.remaining -= delta;
     const done = this.retiring.filter(item => item.remaining <= 0);
     for (const item of done) item.action.stop(); this.retiring = this.retiring.filter(item => item.remaining > 0);
-    const bookWeight = this.actions.get('book')!.getEffectiveWeight();
+    const bookAction = this.actions.get('book')!; const bookWeight = bookAction.isRunning() ? bookAction.getEffectiveWeight() : 0;
     this.vrm.scene.traverse(object => { if (object.name.startsWith('Claude_Book')) object.visible = bookWeight > .01; });
     if (bookWeight > .001) {
       const upper = this.node('leftUpperArm'), lower = this.node('leftLowerArm'), hand = this.node('leftHand');
@@ -133,7 +133,7 @@ export class AvatarMotion {
     }
   }
   report() { return { mode: this.mode, time: this.time, transitionActions: this.retiring.length,
-    bookWeight: this.actions.get('book')!.getEffectiveWeight(), ikErrorM: this.ikError,
+    bookWeight: this.actions.get('book')!.isRunning() ? this.actions.get('book')!.getEffectiveWeight() : 0, ikErrorM: this.ikError,
     authoredClips: [...this.actions.keys()].filter(k => k !== 'imported'), source: 'project-authored VRMAnimation humanoid tracks + AnimationMixer; optional VRMA loader' }; }
   dispose() { this.dead = true; this.loadRevision++; this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.vrm.scene); }
 }
@@ -144,7 +144,8 @@ export function studyMotion(vrm: VRM) {
 export function setStudyPose(vrm: VRM, pose: StudyPose) { studyMotion(vrm)?.play(pose); }
 /** Small substeps preserve VRM spring state across action transitions and slow display frames. */
 export function advanceAvatar(vrm: VRM, delta: number) {
-  const controller = studyMotion(vrm), steps = Math.max(1, Math.ceil(Math.min(.1, delta) / (1 / 90)));
+  const controller = studyMotion(vrm); if (!controller) { vrm.update(delta); return; }
+  const steps = Math.max(1, Math.ceil(Math.min(.1, delta) / (1 / 90)));
   for (let i = 0; i < steps; i++) { controller?.update(Math.min(.1, delta) / steps); vrm.update(Math.min(.1, delta) / steps); }
 }
 export function disposeStudyMotion(vrm: VRM) { instances.get(vrm)?.dispose(); instances.delete(vrm); }
