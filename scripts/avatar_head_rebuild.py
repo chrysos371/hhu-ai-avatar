@@ -54,7 +54,7 @@ for key in face.data.shape_keys.key_blocks:
     for i in brow_ids:
         p=face.matrix_world@key.data[i].co
         t=max(0,min(1,(abs(p.x)-.022)/.047))
-        p.z += -.0015+.0015*t-.0015*math.sin(math.pi*t)
+        p.z += -.0015-.002*t-.0015*math.sin(math.pi*t)
         key.data[i].co=inv@p
 for v,p in zip(face.data.vertices,basis.data):v.co=p.co
 face.data.update()
@@ -112,6 +112,13 @@ mt.extensions.vrmc_materials_mtoon.shade_multiply_texture.index.source=hair_imag
 mt.extensions.vrmc_materials_mtoon.shade_color_factor=(.67,.54,.48)
 mt.extensions.vrmc_materials_mtoon.outline_width_factor=.00015
 
+def crown_project(p,clearance=0):
+    center=Vector((0,.01,1.50));radii=Vector((.119,.115,.128));d=p-center
+    divisor=math.sqrt(sum((d[i]/radii[i])**2 for i in range(3)))
+    q=center+d/max(divisor,1e-6)
+    n=Vector(tuple((q[i]-center[i])/(radii[i]**2) for i in range(3))).normalized()
+    return q+n*clearance,n
+
 # Snapshot the accepted skinning as a donor before replacing old strand meshes.
 sources=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith('Hair001')]
 donor=[]
@@ -139,6 +146,23 @@ scalp=BVHTree.FromPolygons([q.co for q in oldhair.data.vertices],
 bm=bmesh.new();bm.from_mesh(oldhair.data);bm.verts.ensure_lookup_table()
 bmesh.ops.delete(bm,geom=[bm.verts[i] for i in range(len(nb)) if i not in cap],context='VERTS')
 bm.to_mesh(oldhair.data);bm.free();oldhair.data.materials.clear();oldhair.data.materials.append(hair_mat)
+# Replace the faceted cap with a smooth quad crown and a shaped hairline.
+vv=[(0,.01,1.628)];ff=[];uu=[(.5,1)];around=96;rows=24
+for k in range(1,rows+1):
+    for j in range(around):
+        phi=j*math.tau/around;theta=(1.42+.65*(1-math.cos(phi))/2)*k/rows
+        vv.append((.119*math.sin(theta)*math.sin(phi),.01-.115*math.sin(theta)*math.cos(phi),1.50+.128*math.cos(theta)))
+        uu.append((j/around,1-k/rows))
+for j in range(around):ff.append((0,1+j,1+(j+1)%around))
+for k in range(rows-1):
+    for j in range(around):a=1+k*around+j;b=1+k*around+(j+1)%around;ff.append((a,a+around,b+around,b))
+cap_mesh=bpy.data.meshes.new('HeadStudy_SmoothCrown');cap_mesh.from_pydata(vv,[],ff);cap_mesh.update();oldhair.data=cap_mesh
+oldhair.vertex_groups.clear();oldhair.vertex_groups.new(name='J_Bip_C_Head').add(list(range(len(vv))),1,'REPLACE');cap_mesh.materials.append(hair_mat)
+uv=cap_mesh.uv_layers.new(name='UVMap')
+for p in cap_mesh.polygons:
+    p.use_smooth=True
+    for li in p.loop_indices:uv.data[li].uv=uu[cap_mesh.loops[li].vertex_index]
+bm=bmesh.new();bm.from_mesh(cap_mesh);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(cap_mesh);bm.free()
 for n in ['Art_Fringe','Hair001_ArtOuter']:
     if n in bpy.data.objects:bpy.data.objects.remove(bpy.data.objects[n],do_unlink=True)
 under=bpy.data.objects['Hair001_ArtUnderlayer']
@@ -168,15 +192,14 @@ guide('right outer fine',.018,.002,[(.035,.03,1.62),(.13,.12,1.51),(.18,.18,1.29
 guide('left long face frame',.034,.003,[(.015,-.035,1.632),(-.085,-.10,1.57),(-.13,-.085,1.43),(-.17,-.10,1.28),(-.19,-.145,1.10),(-.16,-.17,.94),(-.11,-.17,.91)],twist=.12)
 guide('left secondary face frame',.019,.002,[(-.015,-.025,1.625),(-.095,-.08,1.56),(-.14,-.07,1.41),(-.165,-.075,1.23),(-.21,-.11,1.08),(-.23,-.12,.98),(-.20,-.13,.95)],twist=.2)
 guide('right long face frame',.028,.003,[(.042,-.02,1.626),(.108,-.06,1.55),(.14,-.055,1.42),(.15,-.11,1.28),(.17,-.15,1.10),(.205,-.16,.98),(.185,-.17,.93)],twist=-.15)
-guide('left cheek frame',.027,.0026,[(-.018,-.025,1.628),(-.105,-.10,1.57),(-.12,-.105,1.49),(-.105,-.09,1.43),(-.085,-.065,1.404)],'fringe')
-guide('right cheek frame',.023,.0026,[(.04,-.025,1.625),(.105,-.08,1.56),(.113,-.10,1.49),(.10,-.085,1.43),(.081,-.06,1.407)],'fringe')
+guide('left cheek frame',.027,.0026,[(-.018,-.025,1.628),(-.098,-.085,1.57),(-.108,-.075,1.49),(-.10,-.06,1.43),(-.081,-.050,1.404)],'fringe')
+guide('right cheek frame',.023,.0026,[(.04,-.025,1.625),(.098,-.075,1.56),(.105,-.075,1.49),(.10,-.060,1.43),(.081,-.050,1.407)],'fringe')
 # A coherent swept fan; adjacent tips intentionally have different lengths.
-guide('fringe main centre',.042,.0025,[(.028,-.025,1.632),(.009,-.11,1.60),(-.018,-.132,1.54),(-.032,-.112,1.491),(-.023,-.104,1.470)],'fringe')
-guide('fringe main left',.040,.0024,[(.015,-.023,1.632),(-.036,-.117,1.59),(-.066,-.132,1.532),(-.073,-.111,1.486),(-.060,-.102,1.461)],'fringe')
+guide('fringe main centre',.052,.0025,[(.028,-.025,1.632),(.009,-.11,1.60),(-.018,-.132,1.54),(-.032,-.112,1.481),(-.023,-.104,1.458)],'fringe')
+guide('fringe main left',.050,.0024,[(.015,-.023,1.632),(-.036,-.117,1.59),(-.066,-.132,1.532),(-.073,-.111,1.476),(-.060,-.102,1.449)],'fringe')
 guide('fringe left rim',.027,.0024,[(.003,-.02,1.628),(-.074,-.104,1.583),(-.099,-.111,1.53),(-.098,-.102,1.476),(-.084,-.086,1.447)],'fringe')
 guide('fringe main right',.034,.0025,[(.036,-.02,1.631),(.058,-.102,1.598),(.046,-.135,1.548),(.031,-.119,1.501),(.036,-.104,1.479)],'fringe')
 guide('fringe right rim',.030,.0024,[(.047,-.018,1.626),(.088,-.087,1.587),(.091,-.117,1.532),(.078,-.109,1.493),(.071,-.097,1.470)],'fringe')
-guide('parting fine fringe',.014,.0017,[(.032,-.03,1.634),(.021,-.12,1.596),(.004,-.139,1.546),(-.007,-.122,1.497),(-.003,-.108,1.482)],'fringe')
 
 skin=BVHTree.FromPolygons([face.matrix_world@q.co for q in basis.data],
     [tuple(p.vertices) for p in face.data.polygons if 'Face_00_SKIN' in face.data.materials[p.material_index].name])
@@ -186,17 +209,15 @@ def curve(c,t):
     return .5*((2*b)+(-a+cc)*u+(2*a-5*b+4*cc-d)*u*u+(-a+3*b-3*cc+d)*u*u*u)
 def centre(c,t,kind):
     p=curve(c,t)
-    if p.z>1.515:
-        q,n,_,_=scalp.find_nearest(p)
-        if q is not None:
-            if n.dot(q-Vector((0,.01,1.495)))<0:n.negate()
-            # Bury the actual start, then emerge gradually. Project positions only;
-            # triangulated cap normals must not become the moving ribbon frame.
-            clearance=-.003+.005*smooth(t/.17)
-            p=p.lerp(q+n*clearance,smooth((p.z-1.515)/.065))
+    if p.z>1.50:
+        clearance=-.003+.004*smooth(t/.17)
+        q,n=crown_project(p,clearance)
+        p=p.lerp(q,smooth((p.z-1.50)/.065))
     if kind=='fringe' or (p.y<0 and p.z>1.41):
         hit,_,_,_=skin.ray_cast(Vector((p.x,-2,p.z)),Vector((0,1,0)))
-        if hit is not None:p.y=min(p.y,hit.y-.009)
+        if hit is not None:
+            target=hit.y-.008
+            p.y=p.y+(target-p.y)*smooth((1.55-p.z)/.045) if kind=='fringe' else min(p.y,target)
     return p
 
 made=[]
@@ -211,7 +232,7 @@ for kind,objname in [('long','Hair001_DesignedLocks'),('fringe','Art_Fringe')]:
             lower=Vector((p.x*.35,-1 if front else 1,.025)).normalized()
             # Smooth analytical frame avoids the normal discontinuities responsible
             # for the rejected v47's jagged seams. No sign switch across y=0.
-            radial=Vector((p.x,p.y-.01,(p.z-1.495)*.95)).normalized()
+            _,radial=crown_project(p)
             normal=lower.lerp(radial,smooth((p.z-1.49)/.105)).normalized()
             side=direction.cross(normal).normalized();normal=side.cross(direction).normalized()
             twist=g['twist']*math.sin(math.pi*t);ss=side*math.cos(twist)+normal*math.sin(twist);nn=normal*math.cos(twist)-side*math.sin(twist)
