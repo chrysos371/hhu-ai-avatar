@@ -14,14 +14,16 @@ for phases in five['modes'].values():
  for state in phases.values():
   assert all(row['stretchedEdges']==0 and row['collapsedTriangles']==0 for row in state['hands'].values())
   assert state['deformation']['handIntegrity']['escapedVertices']==0
+  assert state['motion']['wristAngleDeg']<=55.001
 continuous=load('continuous/report.json');assert not continuous['errors'] and continuous['sequence']['nonfinite']==0
 assert load('vrm-check.json')['summary']['errors']==0
 target.mkdir(parents=True);pairs=[]
 required=['character.blend','character-web.vrm','app.js','hand-rig.json','hand-check.json','scope-integrity.json','finalization.json','thumb-structure.json','weight-optimization.json','vrm-check.json','rig-audit.json','continuous/report.json','continuous/authored-test.vrma','five-actions/report.json','five-actions/clips.json','voice-regression/browser-check.json']
 for name in required:pairs.append((run/name,'current/'+name))
 for path in sorted((run/'five-actions').glob('*.png')):pairs.append((path,'current/five-actions/'+path.name))
+for path in sorted((run/'render').glob('*.png')):pairs.append((path,'current/render/'+path.name))
 for name in ['character.blend','character-web.vrm','app.js']:pairs.append((runtime/'runs/motion-v21'/name,'previous-motion-v21/'+name))
-sources=['frontend/src/features/chat/avatarMotion.ts','frontend/src/features/chat/avatarDeformation.ts','frontend/src/features/chat/twoBoneIK.ts','frontend/src/features/chat/studyPose.ts','frontend/src/features/chat/threeAvatar.ts','frontend/scripts/character-study.ts','frontend/package.json','frontend/package-lock.json','scripts/avatar_model_baseline.mjs','scripts/avatar_model_bundle.mjs','scripts/avatar_model_freeze.py','scripts/avatar_hand_profile.py','scripts/avatar_hand_runtime_weights.py','scripts/avatar_hand_verify_scope.py','scripts/blender_character_preview.py','NOTICE-avatar.md']
+sources=['frontend/src/features/chat/avatarMotion.ts','frontend/src/features/chat/avatarDeformation.ts','frontend/src/features/chat/twoBoneIK.ts','frontend/src/features/chat/studyPose.ts','frontend/src/features/chat/threeAvatar.ts','frontend/scripts/character-study.ts','frontend/package.json','frontend/package-lock.json','scripts/avatar_model_baseline.mjs','scripts/avatar_model_bundle.mjs','scripts/avatar_model_freeze.py','scripts/avatar_hand_profile.py','scripts/avatar_hand_signed_weights.py','scripts/avatar_hand_structure.py','scripts/avatar_hand_wrist_boundary.py','scripts/avatar_hand_finalize.py','scripts/avatar_hand_verify_scope.py','scripts/blender_character_preview.py','NOTICE-avatar.md']
 for name in sources:pairs.append((repo/name,'source/'+name))
 records=[]
 for source,name in pairs:

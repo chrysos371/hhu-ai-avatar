@@ -70,6 +70,7 @@ try {
   await fs.writeFile(`${output}/report.json`, JSON.stringify(report, null, 2))
   assert.equal(report.errors.length, 0)
   for (const phases of Object.values(report.modes)) for (const state of Object.values(phases)) {
+    assert(Number.isFinite(state.motion.wristAngleDeg) && state.motion.wristAngleDeg <= 55.001, 'wrist limit exceeded')
     assert.equal(state.deformation.handIntegrity.escapedVertices, 0)
     for (const row of Object.values(state.hands)) { assert.equal(row.stretchedEdges, 0, 'visible hand edge stretched'); assert.equal(row.collapsedTriangles, 0, 'visible hand triangle collapsed') }
     for (const row of Object.values(state.deformation.garments)) assert.equal(row.stretchedEdges, 0)
