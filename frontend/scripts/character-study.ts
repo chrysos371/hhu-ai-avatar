@@ -18,8 +18,23 @@ let chatStatus='loading';let playOnReady=false;let rig:ReturnType<typeof createA
 function setStage(chat:boolean){showChat=chat;document.querySelector<HTMLElement>('#model')!.parentElement!.hidden=chat;document.querySelector<HTMLElement>('#chat')!.parentElement!.hidden=!chat;if(chat&&!rig){rig=createAvatarRig(document.querySelector<HTMLElement>('#chat')!,{mouth:null},s=>{chatStatus=s;if(s==='ready'&&playOnReady){playOnReady=false;void audio.play()}},'/character.vrm');previousMouthKey=''}else if(!chat&&rig){rig.dispose();rig=null;chatStatus='inactive'}}
 setStage(true);document.querySelector('#show-model')!.addEventListener('click',()=>setStage(false));document.querySelector('#show-chat')!.addEventListener('click',()=>setStage(true));
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser));
+// Reproducible authoring cameras, independent of pointer movement and damping history.
+function reviewCamera(role='full',view='front') {
+ controls.enableDamping=false;camera.up.set(0,1,0);
+ if(role==='full') { controls.target.set(0,.85,0);camera.position.set(view==='side'?3.2:0,.85,view==='side'?0:3.2); }
+ else if(vrm) {
+  const side=role==='rightHand'?'right':'left';const point=(name:string)=>vrm.humanoid.getRawBoneNode(name).getWorldPosition(new THREE.Vector3());
+  const wrist=point(role),along=point(side+'MiddleProximal').sub(wrist).normalize();let lateral=point(side+'ThumbMetacarpal').sub(wrist);lateral.addScaledVector(along,-lateral.dot(along)).normalize();
+  const back=(side==='left'?lateral.clone().cross(along):along.clone().cross(lateral)).normalize();
+  const direction=view==='palm'?back.clone().negate():view==='thumb'?lateral.clone().addScaledVector(back,.4).normalize():back;
+  controls.target.copy(wrist).addScaledVector(along,.055);camera.position.copy(controls.target).addScaledVector(direction,.45);camera.up.copy(along);
+ }
+ controls.update();camera.updateProjectionMatrix();renderer.render(scene,camera);
+ return {position:camera.position.toArray(),target:controls.target.toArray(),up:camera.up.toArray(),fov:camera.fov};
+}
 const metrics:any={loaded:false,frames:0,chatStatus:'loading',mode:'neutral',audioFrames:0};(window as any).study={metrics,deformation:(hair=false)=>vrm?deformationReport(vrm,hair):undefined,manual:(enabled:boolean)=>{if(enabled){cancelAnimationFrame(animation);animation=0}else{previous=0;animation=requestAnimationFrame(tick)}},step:(dt:number)=>{if(vrm)advanceAvatar(vrm,dt)},render:()=>renderer.render(scene,camera),motion:()=>vrm?studyMotion(vrm):undefined,focus:(role:string)=>{if(!vrm)return;const bone=vrm.humanoid.getRawBoneNode(role);if(!bone)return;const p=bone.getWorldPosition(new THREE.Vector3());controls.target.copy(p);camera.position.copy(p).add(new THREE.Vector3(.16,.07,.40));controls.update();},apply:(s:string)=>mode=s,setStage:(s:string)=>setStage(s==='chat'),probe:()=>({ ...metrics,chatStatus,blink:vrm?.expressionManager.getValue('blink'),aa:vrm?.expressionManager.getValue('aa'),headYaw:head?.rotation.y,canvas:document.querySelector('#chat canvas')?.getAttribute('data-mouth-open')})};
 new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}).observe(host);
+(window as any).study.reviewCamera=reviewCamera;
 fetch('/character.vrm').then(r=>r.arrayBuffer()).then(b=>loader.parseAsync(b,'')).then(g=>{vrm=g.userData.vrm;optimizeAvatar(vrm);disposeSourceMaterials=configureStudyMaterials(vrm,renderer);(window as any).study.vrm=vrm;VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);head=vrm.humanoid.getNormalizedBoneNode('head');rest.copy(head.quaternion);relaxAvatarArms(vrm);metrics.loaded=true;metrics.expressions=vrm.expressionManager.expressions.map((e:any)=>e.expressionName);metrics.bones=Object.keys(vrm.humanoid.rawHumanBones).length;status.textContent='Blender 修复候选 · 可转动查看；对话预览使用现有口型渲染器';}).catch(e=>{status.textContent=String(e);metrics.error=String(e)});
 fetch('/speech.json').then(r=>r.json()).then(d=>{frames=d.frames;metrics.audioFrames=frames.length;document.querySelector('#audio-note')!.textContent='实际朗读音频 · '+frames.length+' 个声学口型帧，按播放时间驱动';});
 document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b=>b.onclick=()=>{playOnReady=false;audio.pause();mode=b.dataset.mode!;setStage(false);document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('selected',x===b))});
