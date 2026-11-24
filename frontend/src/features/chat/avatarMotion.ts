@@ -55,7 +55,7 @@ export class AvatarMotion {
       const along = this.point(side + finger + parts[1]).sub(start).normalize();
       const target = finger === 'Thumb' ? this.point(side + 'IndexProximal').sub(start).normalize().addScaledVector(palm, fist ? .7 : .1).normalize() : palm;
       const axis = along.cross(target).normalize();
-      const angles = finger === 'Thumb' ? (fist ? [45, 45, 35] : [22, 5, 5]) : (fist ? [85, 95, 60] : [{ Index: 43, Middle: 57, Ring: 52, Little: 39 }[finger as 'Index'] ?? 45, 70, 45]);
+      const angles = finger === 'Thumb' ? (fist ? [45, 45, 35] : [22, 5, 5]) : (fist ? [85, 95, 60] : [{ Index: 70, Middle: 80, Ring: 78, Little: 68 }[finger as 'Index'] ?? 45, 70, 45]);
       for (let i = 0; i < parts.length; i++) {
         const bone = this.node(side + finger + parts[i]); if (!bone?.parent) continue;
         const turn = q().setFromAxisAngle(axis, THREE.MathUtils.degToRad(angles[i]));
