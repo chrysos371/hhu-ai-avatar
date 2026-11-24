@@ -1,0 +1,19 @@
+"""Read-only whole-model preservation and wrist checks for a local hand correction."""
+import bpy,sys,pathlib,json,numpy as np,hashlib
+r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');name=sys.argv[sys.argv.index('--')+1];run=r/'runs'/name;assert not (run/'scope-integrity.json').exists();sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm')
+def digest_mesh(o):
+ h=hashlib.sha256();h.update(np.array([v.co[:] for v in o.data.vertices],dtype='f4').tobytes());h.update(str([tuple(p.vertices) for p in o.data.polygons]).encode());h.update(str([p.material_index for p in o.data.polygons]).encode())
+ for uv in o.data.uv_layers:h.update(np.array([x.uv[:] for x in uv.data],dtype='f4').tobytes())
+ if o.data.shape_keys:
+  for k in o.data.shape_keys.key_blocks:h.update(k.name.encode());h.update(np.array([v.co[:] for v in k.data],dtype='f4').tobytes())
+ return h.hexdigest()
+def capture():
+ body=bpy.data.objects['Body'];rig=bpy.data.objects['Armature'];points=np.array([v.co[:] for v in body.data.vertices]);thumb=np.array([sum(g.weight for g in v.groups if 'Thumb' in body.vertex_groups[g.group].name)>1e-7 for v in body.data.vertices]);rows=[{body.vertex_groups[g.group].name:round(g.weight,7) for g in v.groups if g.weight>1e-7} for v in body.data.vertices];bones={b.name:np.array(b.matrix_local) for b in rig.data.bones};meshes={o.name:digest_mesh(o) for o in bpy.data.objects if o.type=='MESH' and o.name not in ['Body','HHU_CoveredBody_AuthoringBackup']};materials={m.name:(tuple(m.diffuse_color),m.blend_method if hasattr(m,'blend_method') else None,[(n.name,n.type) for n in m.node_tree.nodes] if m.node_tree else []) for m in bpy.data.materials};return body,rig,points,thumb,rows,bones,meshes,materials
+bpy.ops.wm.open_mainfile(filepath=str(r/'runs/motion-v21/character.blend'));body,rig,old,allowed,oldweights,bones,meshes,materials=capture();edges=[tuple(e.vertices) for e in body.data.edges];ring=allowed.copy()
+for x,y in edges:
+ if allowed[x] or allowed[y]:ring[x]=ring[y]=True
+to_arm=rig.matrix_world.inverted()@body.matrix_world;arm=np.array([to_arm@v.co for v in body.data.vertices]);wrists=[np.array(rig.data.bones[n].head_local) for n in ['J_Bip_L_Hand','J_Bip_R_Hand']];wrist_mask=np.minimum(*[np.linalg.norm(arm-w,axis=1) for w in wrists])<.015
+bpy.ops.wm.open_mainfile(filepath=str(run/'character.blend'));body,rig,current,_,weights,newbones,newmeshes,newmaterials=capture();delta=np.linalg.norm(current-old,axis=1);assert old.shape==current.shape;assert delta[~allowed].max()<1e-7;assert delta[wrist_mask].max()<1e-7;assert delta.max()<.030;assert meshes==newmeshes;assert materials==newmaterials
+changed_bones=[n for n,b in bones.items() if np.max(np.abs(b-newbones[n]))>1e-6];assert all('Thumb' in n for n in changed_bones),changed_bones
+changed_weights=[i for i,(a,b) in enumerate(zip(oldweights,weights)) if a!=b];assert all(ring[i] for i in changed_weights);assert all(len(w)<=4 for w in weights);assert all(abs(sum(w.values())-1)<1e-5 for w in weights if w)
+report={'input':'motion-v21','candidate':name,'body_vertices':len(current),'changed_neutral_vertices':int((delta>1e-7).sum()),'max_thumb_displacement_m':float(delta.max()),'non_thumb_max_delta_m':float(delta[~allowed].max()),'wrist_15mm_band_max_delta_m':float(delta[wrist_mask].max()),'changed_bones':changed_bones,'changed_weight_vertices':len(changed_weights),'other_meshes_uvs_material_faces_and_shape_keys_exact':meshes==newmeshes,'material_properties_and_node_inventory_unchanged':materials==newmaterials,'max_bone_influences':max(map(len,weights)),'face_hash':newmeshes['Face'],'scope':'Neutral shape/UV/material slots/face keys and rig data; shader appearance also requires target-viewer review'};(run/'scope-integrity.json').write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
