@@ -22,6 +22,9 @@ export class AvatarMotion {
   private loadRevision = 0;
   private ikError = 0;
   private time = 0;
+  private gripPose = new Map<Role, THREE.Quaternion>();
+  private gripAttached = false;
+  private gripRelease = 0;
   private skirtBase?: THREE.Quaternion;
   private restLeg = new Map<string, THREE.Vector3>();
   mode: string = 'rest';
@@ -71,7 +74,7 @@ export class AvatarMotion {
   }
   private makeAction(mode: StudyPose) {
     this.restore();
-    if (mode === 'book') this.curl('left', false);
+    if (mode === 'book') { this.curl('left', false); for (const role of this.base.keys()) if (/^left(Thumb|Index|Middle|Ring|Little)/.test(role)) this.gripPose.set(role, this.node(role)!.quaternion.clone()); }
     if (mode === 'fist') { this.curl('left', true); this.curl('right', true); }
     if (mode === 'lean') { this.node('spine')!.rotation.x -= .22; this.node('chest')!.rotation.x -= .10; }
     if (mode === 'leg') { this.node('leftUpperLeg')!.rotation.x -= .45; this.node('leftLowerLeg')!.rotation.x += .5; }
@@ -151,7 +154,18 @@ export class AvatarMotion {
     const done = this.retiring.filter(item => item.remaining <= 0);
     for (const item of done) { item.action.stop(); if (![...this.actions.values()].includes(item.action)) this.mixer.uncacheAction(item.action.getClip()); } this.retiring = this.retiring.filter(item => item.remaining > 0);
     const bookAction = this.actions.get('book')!; const bookWeight = bookAction.isRunning() ? bookAction.getEffectiveWeight() : 0;
-    this.vrm.scene.traverse(object => { if (object.name.startsWith('Claude_Book')) object.visible = bookWeight > .01; });
+    // Attach only after the closing hand reaches its grip. Keep that grip until detachment,
+    // then blend fingers back to the destination clip; the prop never cuts through closing fingers.
+    if (this.mode === 'book' && bookWeight > .98) this.gripAttached = true;
+    if (this.gripAttached && bookWeight <= .001) { this.gripAttached = false; this.gripRelease = 1; }
+    this.vrm.scene.traverse(object => { if (object.name.startsWith('Claude_Book')) object.visible = this.gripAttached && bookWeight > .001; });
+    if (this.gripAttached || this.gripRelease > 0) {
+      for (const [role, grip] of this.gripPose) {
+        const bone = this.node(role)!;
+        bone.quaternion.copy(grip.clone().slerp(bone.quaternion, this.gripAttached ? 0 : 1 - this.gripRelease));
+      }
+      this.sync(); this.gripRelease = Math.max(0, this.gripRelease - delta / .2);
+    }
     if (bookWeight > .001) {
       const upper = this.node('leftUpperArm'), lower = this.node('leftLowerArm'), hand = this.node('leftHand');
       if (upper && lower && hand) {
@@ -165,7 +179,7 @@ export class AvatarMotion {
     }
   }
   report() { return { mode: this.mode, time: this.time, transitionActions: this.retiring.length,
-    bookWeight: this.actions.get('book')!.isRunning() ? this.actions.get('book')!.getEffectiveWeight() : 0, ikErrorM: this.ikError,
+    bookAttached: this.gripAttached, bookWeight: this.actions.get('book')!.isRunning() ? this.actions.get('book')!.getEffectiveWeight() : 0, ikErrorM: this.ikError,
     authoredClips: [...this.actions.keys()].filter(k => k !== 'imported'), source: 'project-authored VRMAnimation humanoid tracks + AnimationMixer; optional VRMA loader' }; }
   dispose() { this.dead = true; this.loadRevision++; this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.poseRoot); }
 }
