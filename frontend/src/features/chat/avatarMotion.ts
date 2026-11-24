@@ -23,6 +23,7 @@ export class AvatarMotion {
   private ikError = 0;
   private time = 0;
   private skirtBase?: THREE.Quaternion;
+  private restLeg = new Map<string, THREE.Vector3>();
   mode: string = 'rest';
   constructor(private vrm: VRM) {
     this.book = vrm.scene.getObjectByName('Claude_Book') as THREE.SkinnedMesh;
@@ -34,6 +35,8 @@ export class AvatarMotion {
       proxy.position.copy(source.position); proxy.quaternion.copy(rotation); this.poseRoot.add(proxy); this.poseNodes.set(role, proxy);
     }
     this.mixer = new THREE.AnimationMixer(this.poseRoot);
+    const hipsInverse = this.node('hips')!.getWorldQuaternion(q()).invert();
+    for (const side of ['left', 'right']) this.restLeg.set(side, this.point(side + 'LowerLeg').sub(this.point(side + 'UpperLeg')).normalize().applyQuaternion(hipsInverse));
     this.book.geometry.computeBoundingBox(); const size = this.book.geometry.boundingBox!.getSize(v());
     this.gripAxis = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
       .sort((a, b) => b.dot(size) - a.dot(size));
@@ -132,8 +135,13 @@ export class AvatarMotion {
     const skirt = this.vrm.scene.getObjectByName('HHU_SkirtFront');
     if (skirt) {
       this.skirtBase ??= skirt.quaternion.clone();
-      const pitch = Math.max(0, -(this.node('leftUpperLeg')?.rotation.x ?? 0), -(this.node('rightUpperLeg')?.rotation.x ?? 0));
-      skirt.quaternion.copy(this.skirtBase).multiply(q().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.6 * Math.min(.8, pitch)));
+      const side = (this.node('leftUpperLeg')?.rotation.x ?? 0) < (this.node('rightUpperLeg')?.rotation.x ?? 0) ? 'left' : 'right';
+      const reference = this.restLeg.get(side)!.clone().applyQuaternion(this.node('hips')!.getWorldQuaternion(q()));
+      const direction = this.point(side + 'LowerLeg').sub(this.point(side + 'UpperLeg')).normalize();
+      const turn = q().setFromUnitVectors(reference, direction), angle = turn.angleTo(q());
+      turn.copy(q().slerp(turn, .6 * Math.min(1, .8 / Math.max(angle, 1e-8))));
+      const parent = skirt.parent!.getWorldQuaternion(q());
+      skirt.quaternion.copy(parent.clone().invert().multiply(turn.multiply(parent.clone().multiply(this.skirtBase))));
       skirt.updateWorldMatrix(false, true);
     }
     for (const item of this.retiring) item.remaining -= delta;
