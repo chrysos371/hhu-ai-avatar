@@ -17,7 +17,7 @@ function topology(mesh: THREE.SkinnedMesh) {
   entry = { edges, lengths }; cache.set(mesh, entry); return entry;
 }
 /** Diagnostic only: inspect actual GPU input skinning in world space, not bone tips as mesh proxies. */
-export function deformationReport(vrm: VRM) {
+export function deformationReport(vrm: VRM, includeHair = false) {
   vrm.scene.updateMatrixWorld(true);
   const meshes: THREE.SkinnedMesh[] = []; vrm.scene.traverse(o => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
   const book = meshes.find(o => o.name === 'Claude_Book');
@@ -58,5 +58,19 @@ export function deformationReport(vrm: VRM) {
     edges.forEach(([a, b], i) => { const d = positions[a].distanceTo(positions[b]), rest = lengths[i]; if (rest > .001) maxStretch = Math.max(maxStretch, d / rest); if (d > rest * 1.5 && d - rest > .003) stretchedEdges++; });
     garments[mesh.name] = { stretchedEdges, maxStretch, vertices: positions.length };
   }
-  return { contact, torsoPenetrationM, garments, scope: 'actual skinned hand vertices vs rigid book OBB; torso vertices vs book; garment edge stretch. OBB is conservative, not full triangle collision.' };
+  const hair = { checkedVertices: 0, penetratedVertices: 0, maxPenetrationM: 0, colliderCount: 0 };
+  if (includeHair) {
+    const colliders = new Set([...(vrm.springBoneManager?.joints ?? [])].flatMap(joint => joint.colliderGroups.flatMap(group => group.colliders)));
+    hair.colliderCount = colliders.size;
+    for (const mesh of meshes.filter(o => o.name.startsWith('Hair001'))) {
+      const p = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) >= 1.45) continue; // Rest scalp/root embedding is excluded explicitly.
+        const point = world(mesh, i); let depth = 0; hair.checkedVertices++;
+        for (const collider of colliders) depth = Math.max(depth, -collider.shape.calculateCollision(collider.colliderMatrix, point, 0, new THREE.Vector3()));
+        if (depth > .001) hair.penetratedVertices++; hair.maxPenetrationM = Math.max(hair.maxPenetrationM, depth);
+      }
+    }
+  }
+  return { contact, torsoPenetrationM, garments, hair, scope: 'actual skinned hand vertices vs rigid book OBB; torso vertices vs book; garment edge stretch. OBB is conservative, not full triangle collision.' };
 }
