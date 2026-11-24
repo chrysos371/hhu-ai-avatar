@@ -54,7 +54,7 @@ for key in face.data.shape_keys.key_blocks:
     for i in brow_ids:
         p=face.matrix_world@key.data[i].co
         t=max(0,min(1,(abs(p.x)-.022)/.047))
-        p.z += -.0025+.0048*t-.0015*math.sin(math.pi*t)
+        p.z += -.0015+.0015*t-.0015*math.sin(math.pi*t)
         key.data[i].co=inv@p
 for v,p in zip(face.data.vertices,basis.data):v.co=p.co
 face.data.update()
@@ -92,7 +92,7 @@ mt.extensions.vrmc_materials_mtoon.shade_multiply_texture.index.source=iris
 mt.extensions.vrmc_materials_mtoon.shade_color_factor=(.85,.75,.63)
 for n in ['N00_000_00_FaceEyelash_00_FACE','N00_000_00_FaceEyeline_00_FACE']:
     mt=bpy.data.materials[n].vrm_addon_extension.mtoon1
-    mt.pbr_metallic_roughness.base_color_factor=(.20,.085,.045,1)
+    mt.pbr_metallic_roughness.base_color_factor=(.40,.20,.12,1)
     mt.extensions.vrmc_materials_mtoon.shade_color_factor=(.12,.035,.018)
 
 # New native hair texture: broad brushed pigment with a grouped sheen,
@@ -190,7 +190,10 @@ def centre(c,t,kind):
         q,n,_,_=scalp.find_nearest(p)
         if q is not None:
             if n.dot(q-Vector((0,.01,1.495)))<0:n.negate()
-            p=p.lerp(q+n*.0022,smooth((p.z-1.515)/.065))
+            # Bury the actual start, then emerge gradually. Project positions only;
+            # triangulated cap normals must not become the moving ribbon frame.
+            clearance=-.003+.005*smooth(t/.17)
+            p=p.lerp(q+n*clearance,smooth((p.z-1.515)/.065))
     if kind=='fringe' or (p.y<0 and p.z>1.41):
         hit,_,_,_=skin.ray_cast(Vector((p.x,-2,p.z)),Vector((0,1,0)))
         if hit is not None:p.y=min(p.y,hit.y-.009)
@@ -203,16 +206,17 @@ for kind,objname in [('long','Hair001_DesignedLocks'),('fringe','Art_Fringe')]:
         c=list(map(Vector,g['controls']));steps=64 if kind=='long' else 36;cross=12;start=len(verts)
         for k in range(steps):
             t=k/steps;p=centre(c,t,kind)
-            direction=(centre(c,min(1,t+.001),kind)-centre(c,max(0,t-.001),kind)).normalized()
-            normal=Vector((p.x*.5,-1 if p.y<0 else 1,.04)).normalized()
-            if p.z>1.52:
-                q,n,_,_=scalp.find_nearest(p)
-                if q is not None:
-                    if n.dot(q-Vector((0,.01,1.495)))<0:n.negate()
-                    normal=n
+            direction=(centre(c,min(1,t+.005),kind)-centre(c,max(0,t-.005),kind)).normalized()
+            front=g['controls'][-1][1]<0
+            lower=Vector((p.x*.35,-1 if front else 1,.025)).normalized()
+            # Smooth analytical frame avoids the normal discontinuities responsible
+            # for the rejected v47's jagged seams. No sign switch across y=0.
+            radial=Vector((p.x,p.y-.01,(p.z-1.495)*.95)).normalized()
+            normal=lower.lerp(radial,smooth((p.z-1.49)/.105)).normalized()
             side=direction.cross(normal).normalized();normal=side.cross(direction).normalized()
             twist=g['twist']*math.sin(math.pi*t);ss=side*math.cos(twist)+normal*math.sin(twist);nn=normal*math.cos(twist)-side*math.sin(twist)
-            root=.45+.55*smooth(t*5);taper=max(.025,(1-t**2.5)**.65)
+            root=.12+.88*smooth(t*5)
+            taper=max(.001,(1-t**2.5)**.65)*(1-.98*smooth((t-.65)/.35))
             width=g['width']*root*taper*(.93+.07*math.sin(math.pi*t*1.4))
             depth=g['depth']*root*max(.025,(1-t)**.65)
             for j in range(cross):
