@@ -24,6 +24,7 @@ function reviewCamera(role='full',view='front') {
  for(const [o,visible] of reviewVisibility)o.visible=visible;reviewVisibility.clear();
  controls.enableDamping=false;camera.up.set(0,1,0);
  if(role==='full') { controls.target.set(0,.85,0);camera.position.set(view==='side'?3.2:0,.85,view==='side'?0:3.2); }
+ else if(role==='head') { const a=({front:0,side:Math.PI/2,back:Math.PI,oblique:Math.PI/4} as Record<string,number>)[view]??0;controls.target.set(0,1.46,0);camera.position.set(Math.sin(a)*.75,1.46,Math.cos(a)*.75); }
  else if(vrm) {
   const side=role==='rightHand'?'right':'left';const point=(name:string)=>vrm.humanoid.getRawBoneNode(name).getWorldPosition(new THREE.Vector3());
   const wrist=point(role),along=point(side+'MiddleProximal').sub(wrist).normalize(),lateral=point(side+'ThumbMetacarpal').sub(wrist);lateral.addScaledVector(along,-lateral.dot(along)).normalize();

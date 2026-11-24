@@ -10,7 +10,7 @@ comparison='''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name
 if args.head_study:
  html=html.replace('Claude · 外观精修预览','Claude · 脸与发型重做样板').replace('外观精修候选：暖棕眼睛、眉形、贴合刘海、分层长发、花饰与领口／袖口。可切换五个动作检查。','头部造型候选：眼睑和鼻唇体块、琥珀虹膜、逐组设计的弧线长发。衣服保持上一版，整套角色尚未重做完成。')
  html=html.replace('<button id="show-model">','<button id="head-focus">头部近景 · 可拖动旋转</button><button id="show-model">')
- html=html.replace('</html>','''<script>document.querySelector('#head-focus').onclick=()=>{if(window.study?.metrics.loaded){window.study.setStage('model');window.study.focus('head')}};</script></html>''')
+ html=html.replace('</html>','''<script>document.querySelector('#head-focus').onclick=()=>{if(window.study?.metrics.loaded){window.study.setStage('model');window.study.reviewCamera('head','front')}};</script></html>''')
  comparison=comparison.replace('外观优化前后对照','脸与发型重做对照').replace('优化前</figcaption>',f'上一版 {args.compare_run or "冻结基线"}</figcaption>').replace('优化后</figcaption>',f'头部候选 {args.run}</figcaption>')
  comparison=comparison.replace('</html>','<p>本轮只重做头部。服装尚未重做，技术检查与美术评价分别记录。</p></html>')
 class Handler(http.server.BaseHTTPRequestHandler):
