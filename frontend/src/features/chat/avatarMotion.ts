@@ -73,7 +73,7 @@ export class AvatarMotion {
     this.restore();
     if (mode === 'book') this.curl('left', false);
     if (mode === 'fist') { this.curl('left', true); this.curl('right', true); }
-    if (mode === 'lean') { this.node('spine')!.rotation.x += .22; this.node('chest')!.rotation.x += .10; }
+    if (mode === 'lean') { this.node('spine')!.rotation.x -= .22; this.node('chest')!.rotation.x -= .10; }
     if (mode === 'leg') { this.node('leftUpperLeg')!.rotation.x -= .45; this.node('leftLowerLeg')!.rotation.x += .5; }
     // Project-authored standard humanoid tracks; conversion handles VRM 0/1 coordinates.
     const animation = new VRMAnimation(); animation.duration = 4;
