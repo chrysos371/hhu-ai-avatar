@@ -157,6 +157,9 @@ export class AvatarMotion {
     const turn = q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(width, height, normal)).invert();
     const desired = turn.multiply(hand.getWorldQuaternion(q()));
     desired.premultiply(hand.parent.getWorldQuaternion(q()).invert());
+    // A prop-facing goal must not fold the wrist to face the camera.
+    const rest = this.base.get('leftHand')!; const angle = rest.angleTo(desired);
+    if (angle > THREE.MathUtils.degToRad(55)) desired.copy(rest.clone().slerp(desired, THREE.MathUtils.degToRad(55) / angle));
     hand.quaternion.slerp(desired, weight); this.sync();
   }
   update(delta: number) {
@@ -208,6 +211,7 @@ export class AvatarMotion {
   snapshotClips() { return [...this.actions.entries()].filter(([name]) => name !== 'imported').map(([name, action]) => ({ name, clip: THREE.AnimationClip.toJSON(action.getClip()) })); }
   report() { return { mode: this.mode, time: this.time, transitionActions: this.retiring.length,
     bookAttached: this.gripAttached, bookWeight: this.actions.get('book')!.isRunning() ? this.actions.get('book')!.getEffectiveWeight() : 0, ikErrorM: this.ikError,
+    wristAngleDeg: THREE.MathUtils.radToDeg(this.base.get('leftHand')!.angleTo(this.node('leftHand')!.quaternion)),
     authoredClips: [...this.actions.keys()].filter(k => k !== 'imported'), source: 'project-authored VRMAnimation humanoid tracks + AnimationMixer; optional VRMA loader' }; }
   dispose() { this.dead = true; this.loadRevision++; this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.poseRoot); }
 }
