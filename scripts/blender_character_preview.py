@@ -7,7 +7,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
   path=self.path.split('?',1)[0]
   if path=='/':data=html.encode();mime='text/html; charset=utf-8'
   else:
-   files={'/app.js':root/'app.js','/character.vrm':run/'character-web.vrm','/character.blend':run/'character.blend','/speech.mp3':root/'speech.mp3','/speech.json':root/'speech.json'}
+   files={'/app.js':run/'app.js' if (run/'app.js').exists() else root/'app.js','/character.vrm':run/'character-web.vrm','/character.blend':run/'character.blend','/speech.mp3':root/'speech.mp3','/speech.json':root/'speech.json'}
    files.update({f'/render/{n}.png':run/'render'/f'{n}.png' for n in ['front','side','back','face','blink','mouth','turn']})
    f=files.get(path)
    if f is None or not f.is_file():self.send_error(404);return
