@@ -20,6 +20,7 @@ assert load('vrm-check.json')['summary']['errors']==0
 target.mkdir(parents=True);pairs=[]
 required=['character.blend','character-web.vrm','app.js','hand-rig.json','hand-check.json','scope-integrity.json','finalization.json','thumb-structure.json','weight-optimization.json','vrm-check.json','rig-audit.json','continuous/report.json','continuous/authored-test.vrma','five-actions/report.json','five-actions/clips.json','voice-regression/browser-check.json']
 for name in required:pairs.append((run/name,'current/'+name))
+for name in ['speech.mp3','speech.json']:pairs.append((runtime/name,'current/'+name))
 for path in sorted((run/'five-actions').glob('*.png')):pairs.append((path,'current/five-actions/'+path.name))
 for path in sorted((run/'render').glob('*.png')):pairs.append((path,'current/render/'+path.name))
 for name in ['character.blend','character-web.vrm','app.js']:pairs.append((runtime/'runs/motion-v21'/name,'previous-motion-v21/'+name))
