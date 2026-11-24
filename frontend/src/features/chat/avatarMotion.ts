@@ -85,8 +85,8 @@ export class AvatarMotion {
     return this.mixer.clipAction(clip);
   }
   play(mode: StudyPose) {
-    if (this.dead || this.mode === mode) return;
-    this.loadRevision++; this.switchAction(mode, this.actions.get(mode)!);
+    if (this.dead) return; this.loadRevision++; if (this.mode === mode) return;
+    this.switchAction(mode, this.actions.get(mode)!);
   }
   private switchAction(mode: string, action: THREE.AnimationAction) {
     this.retiring = this.retiring.filter(entry => entry.action !== action);
@@ -96,6 +96,7 @@ export class AvatarMotion {
     this.active = action; this.mode = mode;
   }
   async importVRMA(bytes: ArrayBuffer) {
+    if (bytes.byteLength > 25 * 1024 * 1024) throw new Error('VRMA exceeds 25 MB');
     const revision = ++this.loadRevision;
     const loader = new GLTFLoader(); loader.register(parser => new VRMAnimationLoaderPlugin(parser));
     loader.manager.setURLModifier(url => { if (!url.startsWith('data:') && !url.startsWith('blob:')) throw new Error('Motion must embed its resources'); return url; });
@@ -137,7 +138,7 @@ export class AvatarMotion {
     }
     for (const item of this.retiring) item.remaining -= delta;
     const done = this.retiring.filter(item => item.remaining <= 0);
-    for (const item of done) item.action.stop(); this.retiring = this.retiring.filter(item => item.remaining > 0);
+    for (const item of done) { item.action.stop(); if (![...this.actions.values()].includes(item.action)) this.mixer.uncacheAction(item.action.getClip()); } this.retiring = this.retiring.filter(item => item.remaining > 0);
     const bookAction = this.actions.get('book')!; const bookWeight = bookAction.isRunning() ? bookAction.getEffectiveWeight() : 0;
     this.vrm.scene.traverse(object => { if (object.name.startsWith('Claude_Book')) object.visible = bookWeight > .01; });
     if (bookWeight > .001) {
