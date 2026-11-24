@@ -150,7 +150,7 @@ bm.to_mesh(oldhair.data);bm.free();oldhair.data.materials.clear();oldhair.data.m
 vv=[(0,.01,1.628)];ff=[];uu=[(.5,1)];around=96;rows=24
 for k in range(1,rows+1):
     for j in range(around):
-        phi=j*math.tau/around;theta=(1.42+.65*(1-math.cos(phi))/2)*k/rows
+        phi=j*math.tau/around;theta=(1.10+.97*(1-math.cos(phi))/2)*k/rows
         vv.append((.119*math.sin(theta)*math.sin(phi),.01-.115*math.sin(theta)*math.cos(phi),1.50+.128*math.cos(theta)))
         uu.append((j/around,1-k/rows))
 for j in range(around):ff.append((0,1+j,1+(j+1)%around))
@@ -169,6 +169,9 @@ under=bpy.data.objects['Hair001_ArtUnderlayer']
 for q in under.data.vertices:
     t=smooth((1.45-q.co.z)/.45);q.co.x*=1-.18*t
     q.co.z-=.025*t*(.5+.5*math.sin(q.co.x*29))
+    tail=smooth((1.01-q.co.z)/.20)
+    q.co.x*=1-.30*tail
+    q.co.z-=.15*tail
 under.data.materials.clear();under.data.materials.append(hair_mat)
 
 # Cubic control guides are deliberately different for each principal silhouette.
@@ -203,6 +206,18 @@ guide('fringe right rim',.030,.0024,[(.047,-.018,1.626),(.088,-.087,1.587),(.091
 
 skin=BVHTree.FromPolygons([face.matrix_world@q.co for q in basis.data],
     [tuple(p.vertices) for p in face.data.polygons if 'Face_00_SKIN' in face.data.materials[p.material_index].name])
+# The side rays in rejected v49 hit rear-facing cheek/ear polygons and jumped
+# almost 100 mm. Fit a continuous frontal field from only actual front hits.
+samples=[];values=[]
+def field_terms(x,z):
+    dz=z-1.50
+    return [1,x*x,dz,dz*dz,x*x*dz,x**4]
+for x in np.linspace(-.085,.085,29):
+    for z in np.linspace(1.40,1.58,25):
+        q,n,_,_=skin.ray_cast(Vector((float(x),-2,float(z))),Vector((0,1,0)))
+        if q is not None and q.y<-.025 and n.y<-.25:
+            samples.append(field_terms(x,z));values.append(q.y)
+field=np.linalg.lstsq(np.array(samples),np.array(values),rcond=None)[0]
 def curve(c,t):
     at=t*(len(c)-1);i=min(len(c)-2,int(at));u=at-i
     a,b,cc,d=c[max(0,i-1)],c[i],c[i+1],c[min(len(c)-1,i+2)]
@@ -214,10 +229,10 @@ def centre(c,t,kind):
         q,n=crown_project(p,clearance)
         p=p.lerp(q,smooth((p.z-1.50)/.065))
     if kind=='fringe' or (p.y<0 and p.z>1.41):
-        hit,_,_,_=skin.ray_cast(Vector((p.x,-2,p.z)),Vector((0,1,0)))
-        if hit is not None:
-            target=hit.y-.008
-            p.y=p.y+(target-p.y)*smooth((1.55-p.z)/.045) if kind=='fringe' else min(p.y,target)
+        if kind=='fringe':
+            target=float(np.dot(field_terms(p.x,p.z),field))-.010
+            fit=smooth((1.56-p.z)/.06)*smooth((.11-abs(p.x))/.025)
+            p.y=p.y+(target-p.y)*fit
     return p
 
 made=[]
@@ -225,6 +240,7 @@ for kind,objname in [('long','Hair001_DesignedLocks'),('fringe','Art_Fringe')]:
     verts=[];polys=[];uvs=[];labels=[]
     for g in [g for g in guides if g['kind']==kind]:
         c=list(map(Vector,g['controls']));steps=64 if kind=='long' else 36;cross=12;start=len(verts)
+        previous_side=None;previous_direction=None;previous_point=None
         for k in range(steps):
             t=k/steps;p=centre(c,t,kind)
             direction=(centre(c,min(1,t+.005),kind)-centre(c,max(0,t-.005),kind)).normalized()
@@ -234,7 +250,16 @@ for kind,objname in [('long','Hair001_DesignedLocks'),('fringe','Art_Fringe')]:
             # for the rejected v47's jagged seams. No sign switch across y=0.
             _,radial=crown_project(p)
             normal=lower.lerp(radial,smooth((p.z-1.49)/.105)).normalized()
-            side=direction.cross(normal).normalized();normal=side.cross(direction).normalized()
+            if previous_side is None:
+                side=direction.cross(normal).normalized()
+            else:
+                side=previous_direction.rotation_difference(direction)@previous_side
+                side=(side-direction*side.dot(direction)).normalized()
+            normal=side.cross(direction).normalized()
+            if previous_point is not None:
+                assert (p-previous_point).length < (.030 if kind=='fringe' else .060),g['label']
+                assert previous_side.dot(side)>.25,g['label']
+            previous_side=side.copy();previous_direction=direction.copy();previous_point=p.copy()
             twist=g['twist']*math.sin(math.pi*t);ss=side*math.cos(twist)+normal*math.sin(twist);nn=normal*math.cos(twist)-side*math.sin(twist)
             root=.12+.88*smooth(t*5)
             taper=max(.001,(1-t**2.5)**.65)*(1-.98*smooth((t-.65)/.35))
