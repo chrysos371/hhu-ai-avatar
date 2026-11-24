@@ -1,9 +1,9 @@
 """Read-only Blender diagnosis of the exact saved skin and rig; dump data for local repair."""
 import bpy,sys,pathlib,json,numpy as np,importlib.util
-r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');out=r/'runs/motion-diagnosis';out.mkdir(exist_ok=False)
+r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');out=r/'runs/motion-diagnosis-v2';out.mkdir(exist_ok=False)
 sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/repair-v8/character.blend'))
 spec=importlib.util.spec_from_file_location('hand_adapter',pathlib.Path.cwd()/'scripts/lida_hand_sparse_adapter.py');adapter=importlib.util.module_from_spec(spec);spec.loader.exec_module(adapter);m=adapter.mod
-rig=bpy.data.objects['Armature'];body=bpy.data.objects['Body'];mapping=json.loads((r/'runs/outfit-v4/hand-bones.json').read_text());report={'hands':{},'cloth':{}}
+rig=bpy.data.objects['Armature'];body=bpy.data.objects['Body'];mapping=m.read_bone_map(r/'runs/outfit-v4/hand-bones.json');report={'hands':{},'cloth':{}}
 for side in ['left','right']:
  hand,names,axes,weights,model=m._pose_model(body,rig,mapping,side,m.resolve_options({}))
  np.savez_compressed(out/f'{side}.npz',points=model.points,triangles=model.triangles,labels=hand['labels'],mask=hand['mask'],weights=weights,edges=model.edges,relax=model.pose('relax'),fist=model.pose('fist'),**{f'joint_{k}':v for k,v in model.joints.items()},**{f'axis_{k}':v for k,v in model.axes.items()})
