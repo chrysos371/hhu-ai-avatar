@@ -175,7 +175,9 @@ class AvatarLibrary:
         else:
             raise invalid('请选择.vrm、.png、.jpg或.webp文件。')
         if provenance:
-            if kind != 'image' or set(provenance) - {'author', 'source_url', 'license_url', 'license_note'}:
+            # Local import tools may retain full credits for both images and VRMs.
+            # The HTTP upload endpoint deliberately does not accept this parameter.
+            if not isinstance(provenance, dict) or set(provenance) - {'author', 'source_url', 'license_url', 'license_note'}:
                 raise invalid('素材来源信息无效。')
             for field, value in provenance.items():
                 if not isinstance(value, str) or len(value) > (200 if field == 'author' else 1000):

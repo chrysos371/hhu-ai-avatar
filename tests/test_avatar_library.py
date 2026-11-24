@@ -80,6 +80,30 @@ def test_vrm_metadata_and_embedded_only_boundary(library):
         with pytest.raises(OperationError):inspect_vrm(raw)
 
 
+def test_trusted_vrm_credits_survive_reimport_without_changing_model_or_selection(library):
+    raw = model()
+    original = library.import_file('original.vrm', raw)['asset']
+    credits = {'author': 'Model artist / Original designer',
+               'source_url': 'https://example.test/model',
+               'license_url': 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+               'license_note': 'Attribution, noncommercial, share-alike'}
+    result = library.import_file('credited.vrm', raw, provenance=credits)
+    assert result['duplicate'] and result['asset']['id'] == original['id']
+    assert all(result['asset'][key] == value for key, value in credits.items())
+    assert library.read(original['id'])[0] == raw
+    reopened = AvatarLibrary(library.memory, library.root)
+    assert reopened.listing()['active_id'] == BUILTIN['id']
+    assert reopened.listing()['items'][1]['source_url'] == credits['source_url']
+
+
+def test_trusted_vrm_credits_cannot_override_asset_identity_or_use_local_urls(library):
+    for credits in [{'id': 'replacement'}, {'source_url': 'file:///private/model'}, ['author']]:
+        with pytest.raises(OperationError):
+            library.import_file('model.vrm', model(), provenance=credits)
+    assert library.listing()['items'] == [BUILTIN]
+    assert not library.root.exists()
+
+
 def test_uploaded_file_symlinks_and_builtin_deletion_are_rejected(library,tmp_path):
     asset=library.import_file('portrait.png',picture())['asset']
     path=library.root/(asset['id']+'.png');path.unlink()
