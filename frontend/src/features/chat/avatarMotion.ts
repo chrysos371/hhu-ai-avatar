@@ -62,7 +62,8 @@ export class AvatarMotion {
     this.sync(); const orientation = this.vrm.humanoid.getRawBoneNode((side + 'Hand') as Role)!.getWorldQuaternion(q());
     for (const finger of fingers) {
       const parts = finger === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
-      const angles = finger === 'Thumb' ? (fist ? hand.fistThumb : [22, 5, 5, 0]) : (fist ? [85, 95, 60] : [{ Index: 70, Middle: 80, Ring: 78, Little: 68 }[finger as 'Index'] ?? 45, 70, 45]);
+      const bookThumb = Array.isArray(hand.bookThumb) && hand.bookThumb.length === 4 && hand.bookThumb.every((n: number) => Number.isFinite(n) && n >= 0 && n <= 90) ? hand.bookThumb : [22, 5, 5, 0];
+      const angles = finger === 'Thumb' ? (fist ? hand.fistThumb : bookThumb) : (fist ? [85, 95, 60] : [{ Index: 70, Middle: 80, Ring: 78, Little: 68 }[finger as 'Index'] ?? 45, 70, 45]);
       const parentTurn = q();
       for (let i = 0; i < 3; i++) {
         const bone = this.node(side + finger + parts[i]); if (!bone?.parent) continue;
