@@ -3,7 +3,7 @@ import bpy,bmesh,sys,pathlib,json,math,numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
-r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');out=r/'runs/motion-v40';out.mkdir(exist_ok=False);sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/motion-v39/character.blend'));rig=bpy.data.objects['Armature'];face=bpy.data.objects['Face'];report={}
+r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');name=sys.argv[sys.argv.index('--')+1] if '--' in sys.argv else 'motion-v41';out=r/'runs'/name;out.mkdir(exist_ok=False);sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/motion-v39/character.blend'));rig=bpy.data.objects['Armature'];face=bpy.data.objects['Face'];report={}
 if 'HairFlower_Core' in bpy.data.objects:bpy.data.objects.remove(bpy.data.objects['HairFlower_Core'],do_unlink=True)
 points=[face.matrix_world@v.co for v in face.data.vertices];skin_slots={i for i,m in enumerate(face.data.materials) if 'Face_00_SKIN' in m.name};skin_faces=[tuple(p.vertices) for p in face.data.polygons if p.material_index in skin_slots];skin=BVHTree.FromPolygons(points,skin_faces)
 def front_y(x,z):
@@ -67,7 +67,7 @@ for v in data.vertices:
  for group,weight in selected:o.vertex_groups[group].add([v.index],weight/total,'REPLACE')
 o.modifiers.new('Armature','ARMATURE').object=rig;bpy.context.view_layer.objects.active=o;solid=o.modifiers.new('Hair foundation thickness','SOLIDIFY');solid.thickness=.001;bpy.ops.object.modifier_apply(modifier=solid.name);bm=bmesh.new();bm.from_mesh(o.data);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(o.data);bm.free();report['foundation_vertices']=len(o.data.vertices)
 # Make brows actual expressive geometry. Preserve all original keys, UVs and skinning for other parts.
-old=face.data;old_mats=list(old.materials);brow_slots={i for i,m in enumerate(old_mats) if 'FaceBrow' in m.name};brow_ids=sorted({i for p in old.polygons if p.material_index in brow_slots for i in p.vertices});kept_polys=[p for p in old.polygons if p.material_index not in brow_slots];keep=sorted({i for p in kept_polys for i in p.vertices});remap={old:new for new,old in enumerate(keep)}
+old=face.data;group_names=[g.name for g in face.vertex_groups];old_mats=list(old.materials);brow_slots={i for i,m in enumerate(old_mats) if 'FaceBrow' in m.name};brow_ids=sorted({i for p in old.polygons if p.material_index in brow_slots for i in p.vertices});kept_polys=[p for p in old.polygons if p.material_index not in brow_slots];keep=sorted({i for p in kept_polys for i in p.vertices});remap={old:new for new,old in enumerate(keep)}
 key_data=[{'name':k.name,'co':np.array([v.co[:] for v in k.data]),'relative':k.relative_key.name,'min':k.slider_min,'max':k.slider_max} for k in old.shape_keys.key_blocks];basis=key_data[0]['co'];weights=[[(g.group,g.weight) for g in v.groups] for v in old.vertices];vertices=[tuple(old.vertices[i].co) for i in keep];polygons=[tuple(remap[i] for i in p.vertices) for p in kept_polys];material_ids=[p.material_index for p in kept_polys];uv_layers={layer.name:[tuple(layer.data[li].uv) for p in kept_polys for li in p.loop_indices] for layer in old.uv_layers};original_polys=len(polygons);inverse=face.matrix_world.inverted();new_points=[];new_faces=[]
 for sign in [-1,1]:
  start=len(new_points);steps=20
@@ -88,7 +88,9 @@ for name,rows in uv_layers.items():
 brow_basis=basis[brow_ids];neighbors=[]
 for p in new_points:
  distance=np.linalg.norm(brow_basis-np.array(p),axis=1);ids=np.argsort(distance)[:3];weight=1/np.maximum(distance[ids],.001)**2;weight/=weight.sum();neighbors.append((np.array(brow_ids)[ids],weight))
-face.shape_key_clear();face.data=mesh;head=face.vertex_groups['J_Bip_C_Head']
+face.shape_key_clear();face.data=mesh;face.vertex_groups.clear()
+for group_name in group_names:face.vertex_groups.new(name=group_name)
+head=face.vertex_groups.get('J_Bip_C_Head') or face.vertex_groups.new(name='J_Bip_C_Head')
 for new,i in enumerate(keep):
  for group,w in weights[i]:face.vertex_groups[group].add([new],w,'REPLACE')
 head.add(list(range(offset,len(vertices))),1,'REPLACE')
@@ -98,4 +100,21 @@ for source in key_data:
  for point,value in zip(key.data,co):point.co=value
 for source in key_data:face.data.shape_keys.key_blocks[source['name']].relative_key=face.data.shape_keys.key_blocks[source['relative']]
 bm=bmesh.new();bm.from_mesh(face.data);bm.faces.ensure_lookup_table();bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces)[original_polys:]);bm.to_mesh(face.data);bm.free();report['brows']={'replaced_material_planes':len(brow_ids),'new_stroke_vertices':len(new_points),'keys_preserved':len(key_data),'morph_motion':'three-neighbor interpolation of original brow displacements'}
-rig.data.vrm_addon_extension.vrm0.meta.version='motion-v40';bpy.ops.wm.save_as_mainfile(filepath=str(out/'character.blend'));(out/'humanoid-map.json').write_bytes((r/'runs/motion-v39/humanoid-map.json').read_bytes());(out/'art-changes.json').write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
+# Replace the first pass's stiff polygon fans with softly corrugated, curved cloth folds.
+for obj in list(bpy.data.objects):
+ if obj.name.startswith('Art_Detail_J_Bip_C_UpperChest_Art_WarmSilk'):
+  bm=bmesh.new();bm.from_mesh(obj.data);bmesh.ops.delete(bm,geom=[v for v in bm.verts if v.co.z<1.28],context='VERTS');bm.to_mesh(obj.data);bm.free()
+verts=[];faces=[]
+for tier in range(4):
+ top=1.225-tier*.022;width=.037-tier*.004;start=len(verts);verts.append((0,-.149,top))
+ for k in range(1,5):
+  t=k/4
+  for j in range(25):
+   a=-1.2+2.4*j/24;verts.append((width*t*math.sin(a),-.149-.006*t*math.cos(a)+.0017*t*math.cos(a*9),top-.025*t*math.cos(a)))
+ for j in range(24):faces.append((start,start+1+j,start+2+j))
+ for k in range(3):
+  for j in range(24):a=start+1+k*25+j;faces.append((a,a+25,a+26,a+1))
+data=bpy.data.meshes.new('Art_SoftJabot');data.from_pydata(verts,[],faces);data.update();obj=bpy.data.objects.new('Art_SoftJabot',data);bpy.context.scene.collection.objects.link(obj);obj.parent=rig;data.materials.append(bpy.data.materials['Art_WarmSilk']);obj.vertex_groups.new(name='J_Bip_C_UpperChest').add(list(range(len(verts))),1,'REPLACE');data.uv_layers.new(name='UVMap');obj.modifiers.new('Armature','ARMATURE').object=rig;bpy.context.view_layer.objects.active=obj;mod=obj.modifiers.new('Soft cloth thickness','SOLIDIFY');mod.thickness=.0008;bpy.ops.object.modifier_apply(modifier=mod.name)
+bm=bmesh.new();bm.from_mesh(data);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(data);bm.free()
+for p in data.polygons:p.use_smooth=True
+rig.data.vrm_addon_extension.vrm0.meta.version=name;bpy.ops.wm.save_as_mainfile(filepath=str(out/'character.blend'));(out/'humanoid-map.json').write_bytes((r/'runs/motion-v39/humanoid-map.json').read_bytes());(out/'art-changes.json').write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
