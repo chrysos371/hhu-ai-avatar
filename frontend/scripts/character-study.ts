@@ -26,7 +26,7 @@ function reviewCamera(role='full',view='front') {
  if(role==='full') { controls.target.set(0,.85,0);camera.position.set(view==='side'?3.2:0,.85,view==='side'?0:3.2); }
  else if(vrm) {
   const side=role==='rightHand'?'right':'left';const point=(name:string)=>vrm.humanoid.getRawBoneNode(name).getWorldPosition(new THREE.Vector3());
-  const wrist=point(role),along=point(side+'MiddleProximal').sub(wrist).normalize();let lateral=point(side+'ThumbMetacarpal').sub(wrist);lateral.addScaledVector(along,-lateral.dot(along)).normalize();
+  const wrist=point(role),along=point(side+'MiddleProximal').sub(wrist).normalize(),lateral=point(side+'ThumbMetacarpal').sub(wrist);lateral.addScaledVector(along,-lateral.dot(along)).normalize();
   const back=(side==='left'?lateral.clone().cross(along):along.clone().cross(lateral)).normalize();
   const direction=view==='palm'?back.clone().negate():view==='thumb'?lateral.clone().addScaledVector(back,.4).normalize():back;
   // Isolated palm diagnostic: the full context remains in back/thumb/full-body views.
