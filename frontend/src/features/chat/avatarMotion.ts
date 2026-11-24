@@ -1,0 +1,150 @@
+import * as THREE from 'three';
+import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
+import { VRMAnimation, VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { applyTwoBoneIK } from './twoBoneIK';
+export type StudyPose = 'rest' | 'book' | 'fist' | 'lean' | 'leg';
+const instances = new WeakMap<VRM, AvatarMotion>();
+const v = () => new THREE.Vector3();
+const q = () => new THREE.Quaternion();
+type Role = VRMHumanBoneName;
+export class AvatarMotion {
+  private mixer: THREE.AnimationMixer;
+  private base = new Map<Role, THREE.Quaternion>();
+  private actions = new Map<string, THREE.AnimationAction>();
+  private active: THREE.AnimationAction;
+  private retiring: { action: THREE.AnimationAction; remaining: number }[] = [];
+  private book: THREE.SkinnedMesh;
+  private gripAxis: THREE.Vector3[];
+  private dead = false;
+  private loadRevision = 0;
+  private ikError = 0;
+  private time = 0;
+  mode: string = 'rest';
+  constructor(private vrm: VRM) {
+    this.book = vrm.scene.getObjectByName('Claude_Book') as THREE.SkinnedMesh;
+    this.mixer = new THREE.AnimationMixer(vrm.scene);
+    for (const role of Object.keys(vrm.humanoid.normalizedHumanBones) as Role[]) {
+      const bone = this.node(role); if (bone && role !== 'head') this.base.set(role, bone.quaternion.clone());
+    }
+    this.book.geometry.computeBoundingBox(); const size = this.book.geometry.boundingBox!.getSize(v());
+    this.gripAxis = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
+      .sort((a, b) => b.dot(size) - a.dot(size));
+    for (const mode of ['rest', 'book', 'fist', 'lean', 'leg'] as StudyPose[]) this.actions.set(mode, this.makeAction(mode));
+    this.restore(); this.active = this.actions.get('rest')!; this.active.play(); this.mixer.update(0);
+  }
+  private node(role: string) { return this.vrm.humanoid.getNormalizedBoneNode(role as Role); }
+  private point(role: string) { return this.node(role)?.getWorldPosition(v()) ?? v(); }
+  private sync = () => { this.vrm.humanoid.update(); this.vrm.scene.updateMatrixWorld(true); };
+  private restore() { for (const [role, rotation] of this.base) this.node(role)!.quaternion.copy(rotation); this.sync(); }
+  private curl(side: 'left' | 'right', fist: boolean) {
+    this.sync(); const direction = this.point(side + 'MiddleProximal').sub(this.point(side + 'Hand')).normalize();
+    const thumb = this.point(side + 'ThumbMetacarpal').sub(this.point(side + 'Hand'));
+    thumb.addScaledVector(direction, -thumb.dot(direction)).normalize();
+    const palm = (side === 'left' ? thumb.clone().cross(direction) : direction.clone().cross(thumb)).normalize().negate();
+    for (const finger of ['Index', 'Middle', 'Ring', 'Little', 'Thumb']) {
+      const parts = finger === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
+      const start = this.point(side + finger + parts[0]);
+      const along = this.point(side + finger + parts[1]).sub(start).normalize();
+      const target = finger === 'Thumb' ? this.point(side + 'IndexProximal').sub(start).normalize().addScaledVector(palm, .7).normalize() : palm;
+      const axis = along.cross(target).normalize();
+      const angles = finger === 'Thumb' ? (fist ? [45, 45, 35] : [12, 18, 12]) : (fist ? [85, 95, 60] : [22, 35, 18]);
+      for (let i = 0; i < parts.length; i++) {
+        const bone = this.node(side + finger + parts[i]); if (!bone?.parent) continue;
+        const turn = q().setFromAxisAngle(axis, THREE.MathUtils.degToRad(angles[i]));
+        const world = turn.multiply(bone.getWorldQuaternion(q()));
+        bone.quaternion.copy(bone.parent.getWorldQuaternion(q()).invert().multiply(world)); this.sync();
+      }
+    }
+  }
+  private makeAction(mode: StudyPose) {
+    this.restore();
+    if (mode === 'book') this.curl('left', false);
+    if (mode === 'fist') { this.curl('left', true); this.curl('right', true); }
+    if (mode === 'lean') { this.node('spine')!.rotation.x += .22; this.node('chest')!.rotation.x += .10; }
+    if (mode === 'leg') { this.node('leftUpperLeg')!.rotation.x -= .45; this.node('leftLowerLeg')!.rotation.x += .5; }
+    // Project-authored standard humanoid tracks; conversion handles VRM 0/1 coordinates.
+    const animation = new VRMAnimation(); animation.duration = 4;
+    for (const role of this.base.keys()) {
+      const rotation = this.node(role)!.quaternion.clone(), values: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        const value = rotation.clone();
+        if (role === 'upperChest' && mode === 'rest') value.multiply(q().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.sin(i * Math.PI / 2) * .008));
+        const a = value.toArray(); if (this.vrm.meta.metaVersion === '0') { a[0] *= -1; a[2] *= -1; } values.push(...a);
+      }
+      animation.humanoidTracks.rotation.set(role, new THREE.QuaternionKeyframeTrack(role, [0, 1, 2, 3, 4], values));
+    }
+    const clip = createVRMAnimationClip(animation, this.vrm); clip.name = `authored-${mode}`;
+    return this.mixer.clipAction(clip);
+  }
+  play(mode: StudyPose) {
+    if (this.dead || this.mode === mode) return;
+    this.loadRevision++; this.switchAction(mode, this.actions.get(mode)!);
+  }
+  private switchAction(mode: string, action: THREE.AnimationAction) {
+    this.retiring = this.retiring.filter(entry => entry.action !== action);
+    const previous = this.active;
+    action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+    previous.crossFadeTo(action, .35, false); this.retiring.push({ action: previous, remaining: .36 });
+    this.active = action; this.mode = mode;
+  }
+  async importVRMA(bytes: ArrayBuffer) {
+    const revision = ++this.loadRevision;
+    const loader = new GLTFLoader(); loader.register(parser => new VRMAnimationLoaderPlugin(parser));
+    loader.manager.setURLModifier(url => { if (!url.startsWith('data:') && !url.startsWith('blob:')) throw new Error('Motion must embed its resources'); return url; });
+    const gltf = await loader.parseAsync(bytes, '');
+    const animation = gltf.userData.vrmAnimations?.[0] as VRMAnimation | undefined;
+    if (!animation) throw new Error('No humanoid VRMA animation');
+    if (this.dead || revision !== this.loadRevision) return;
+    const clip = createVRMAnimationClip(animation, this.vrm); clip.name = 'imported-vrma';
+    const previous = this.actions.get('imported'); if (previous && previous !== this.active) this.mixer.uncacheAction(previous.getClip());
+    const action = this.mixer.clipAction(clip); this.actions.set('imported', action); this.switchAction('imported', action);
+  }
+  private propPoint(point: THREE.Vector3) { return this.book.localToWorld(this.book.applyBoneTransform(0, point.clone())); }
+  private faceBookForward(weight: number) {
+    const hand = this.node('leftHand'); if (!hand?.parent) return;
+    const center = this.book.geometry.boundingBox!.getCenter(v()), c = this.propPoint(center);
+    const width = this.propPoint(center.clone().add(this.gripAxis[0])).sub(c).normalize();
+    const height = this.propPoint(center.clone().add(this.gripAxis[1])).sub(c).normalize();
+    const normal = width.clone().cross(height).normalize(); height.copy(normal).cross(width).normalize();
+    const turn = q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(width, height, normal)).invert();
+    const desired = turn.multiply(hand.getWorldQuaternion(q()));
+    desired.premultiply(hand.parent.getWorldQuaternion(q()).invert());
+    hand.quaternion.slerp(desired, weight); this.sync();
+  }
+  update(delta: number) {
+    if (this.dead) return;
+    this.time += delta; this.mixer.update(delta); this.sync();
+    for (const item of this.retiring) item.remaining -= delta;
+    const done = this.retiring.filter(item => item.remaining <= 0);
+    for (const item of done) item.action.stop(); this.retiring = this.retiring.filter(item => item.remaining > 0);
+    const bookWeight = this.actions.get('book')!.getEffectiveWeight();
+    this.vrm.scene.traverse(object => { if (object.name.startsWith('Claude_Book')) object.visible = bookWeight > .01; });
+    if (bookWeight > .001) {
+      const upper = this.node('leftUpperArm'), lower = this.node('leftLowerArm'), hand = this.node('leftHand');
+      if (upper && lower && hand) {
+        // The hand grip frame is fixed in the model. IK solves the arm; there is no angle enumeration.
+        const head = this.point('head'); const target = new THREE.Vector3(.14, head.y - .28, .23);
+        const current = this.point('leftHand'); target.lerpVectors(current, target, bookWeight);
+        const pole = new THREE.Vector3(.45, head.y - .4, .05);
+        const result = applyTwoBoneIK(upper, lower, hand, target, pole, this.sync); this.ikError = result.error;
+        this.faceBookForward(bookWeight);
+      }
+    }
+  }
+  report() { return { mode: this.mode, time: this.time, transitionActions: this.retiring.length,
+    bookWeight: this.actions.get('book')!.getEffectiveWeight(), ikErrorM: this.ikError,
+    authoredClips: [...this.actions.keys()].filter(k => k !== 'imported'), source: 'project-authored VRMAnimation humanoid tracks + AnimationMixer; optional VRMA loader' }; }
+  dispose() { this.dead = true; this.loadRevision++; this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.vrm.scene); }
+}
+export function studyMotion(vrm: VRM) {
+  if (!vrm.scene.getObjectByName('Claude_Book')) return undefined;
+  let controller = instances.get(vrm); if (!controller) { controller = new AvatarMotion(vrm); instances.set(vrm, controller); } return controller;
+}
+export function setStudyPose(vrm: VRM, pose: StudyPose) { studyMotion(vrm)?.play(pose); }
+/** Small substeps preserve VRM spring state across action transitions and slow display frames. */
+export function advanceAvatar(vrm: VRM, delta: number) {
+  const controller = studyMotion(vrm), steps = Math.max(1, Math.ceil(Math.min(.1, delta) / (1 / 90)));
+  for (let i = 0; i < steps; i++) { controller?.update(Math.min(.1, delta) / steps); vrm.update(Math.min(.1, delta) / steps); }
+}
+export function disposeStudyMotion(vrm: VRM) { instances.get(vrm)?.dispose(); instances.delete(vrm); }
