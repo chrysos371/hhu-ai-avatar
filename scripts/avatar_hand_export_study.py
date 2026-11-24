@@ -1,0 +1,4 @@
+"""Export trusted local numpy-only diagnosis data for the offline anatomy solver."""
+import bpy,sys,pathlib,importlib.util,pickle
+r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');target=pathlib.Path(sys.argv[sys.argv.index('--')+1]);assert not target.exists();sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/motion-v21/character.blend'))
+spec=importlib.util.spec_from_file_location('adapter',pathlib.Path.cwd()/'scripts/lida_hand_sparse_adapter.py');a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a);m=a.mod;hand,names,axes,weights,model=m._pose_model(bpy.data.objects['Body'],bpy.data.objects['Armature'],m.read_bone_map(r/'runs/outfit-v4/hand-bones.json'),'left',m.resolve_options({}));target.write_bytes(pickle.dumps({'hand':hand,'joints':model.joints,'axes':axes,'weights':weights},protocol=4))
