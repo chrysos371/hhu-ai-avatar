@@ -18,6 +18,8 @@ try {
     await page.goto(url)
     await page.waitForFunction(() => window.study?.metrics.loaded && window.study.probe().chatStatus === 'ready', null, { timeout: 120000 })
     assert.equal(hash(await (await page.request.get(new URL('/character.vrm', url).href)).body()), report.modelSHA)
+    const bundleSHA = hash(await (await page.request.get(new URL('/app.js', url).href)).body())
+    if (report.bundleSHA) assert.equal(bundleSHA, report.bundleSHA); else report.bundleSHA = bundleSHA
     await page.evaluate(() => { const s = window.study; s.manual(true); s.setStage('model'); s.motion().play('rest'); for (let i = 0; i < 60; i++) s.step(1 / 60) })
     if (mode === 'rest') await fs.writeFile(`${output}/clips.json`, JSON.stringify(await page.evaluate(() => window.study.motion().snapshotClips()), null, 2))
     // ResizeObserver must see the now visible canvas before we freeze camera dimensions.
