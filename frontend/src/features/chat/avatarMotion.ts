@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
+import { VRMUtils, type VRM, type VRMHumanBoneName } from '@pixiv/three-vrm';
 import { VRMAnimation, VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyTwoBoneIK } from './twoBoneIK';
@@ -34,6 +34,8 @@ export class AvatarMotion {
       const source = this.node(role)!; const proxy = new THREE.Object3D(); proxy.name = source.name;
       proxy.position.copy(source.position); proxy.quaternion.copy(rotation); this.poseRoot.add(proxy); this.poseNodes.set(role, proxy);
     }
+    const headSource = this.node('head');
+    if (headSource) { const proxy = new THREE.Object3D(); proxy.name = headSource.name; proxy.quaternion.copy(headSource.quaternion); this.poseRoot.add(proxy); this.poseNodes.set('head', proxy); }
     this.mixer = new THREE.AnimationMixer(this.poseRoot);
     const hipsInverse = this.node('hips')!.getWorldQuaternion(q()).invert();
     for (const side of ['left', 'right']) this.restLeg.set(side, this.point(side + 'LowerLeg').sub(this.point(side + 'UpperLeg')).normalize().applyQuaternion(hipsInverse));
@@ -105,10 +107,11 @@ export class AvatarMotion {
     loader.manager.setURLModifier(url => { if (!url.startsWith('data:') && !url.startsWith('blob:')) throw new Error('Motion must embed its resources'); return url; });
     const gltf = await loader.parseAsync(bytes, '');
     const animation = gltf.userData.vrmAnimations?.[0] as VRMAnimation | undefined;
-    if (!animation) throw new Error('No humanoid VRMA animation');
-    if (this.dead || revision !== this.loadRevision) return;
+    if (!animation) { VRMUtils.deepDispose(gltf.scene); throw new Error('No humanoid VRMA animation'); }
+    if (this.dead || revision !== this.loadRevision) { VRMUtils.deepDispose(gltf.scene); return; }
     const clip = createVRMAnimationClip(animation, this.vrm);
     const names = new Set([...this.poseNodes.values()].map(n => n.name));
+    VRMUtils.deepDispose(gltf.scene);
     clip.tracks = clip.tracks.filter(track => names.has(track.name.split('.')[0]));
     if (!clip.tracks.length) throw new Error('VRMA has no supported body tracks'); clip.name = 'imported-vrma';
     const previous = this.actions.get('imported'); if (previous && previous !== this.active) this.mixer.uncacheAction(previous.getClip());
@@ -130,7 +133,7 @@ export class AvatarMotion {
     if (this.dead) return;
     this.time += delta; this.mixer.update(delta);
     // Mixer owns proxies; procedural IK never feeds back into the mixer's cached constant tracks.
-    for (const [role, proxy] of this.poseNodes) { const bone = this.node(role)!; bone.quaternion.copy(proxy.quaternion); if (role === 'hips') bone.position.copy(proxy.position); }
+    for (const [role, proxy] of this.poseNodes) { if (role === 'head' && this.mode !== 'imported') continue; const bone = this.node(role)!; bone.quaternion.copy(proxy.quaternion); if (role === 'hips') bone.position.copy(proxy.position); }
     this.sync();
     const skirt = this.vrm.scene.getObjectByName('HHU_SkirtFront');
     if (skirt) {
