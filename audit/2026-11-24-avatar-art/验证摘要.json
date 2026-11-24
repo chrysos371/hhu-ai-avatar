@@ -1,0 +1,157 @@
+{
+  "candidate": "motion-v46",
+  "date": "2026-11-24",
+  "source_commit": "861ce6e1a2e3c9bbfe1ff19bc1a9cd003bd88365",
+  "art_subjective_status": "reviewable refinement, not approved as final by user",
+  "skills": {
+    "path": "/data/Users/zyyh/skills/lida-avatar-workflow/SKILL.en.md",
+    "source": "https://github.com/Lida-V/3DCharaMakeSkills-Lida",
+    "separate_art_skill_used": false,
+    "chapters": [
+      "production-plan",
+      "quality-goals",
+      "adjustment-methods",
+      "eye-modeling",
+      "hair-workflow",
+      "mechanical-visual-review",
+      "visual-handoff",
+      "cross-engine-look"
+    ]
+  },
+  "files": {
+    "character.blend": {
+      "path": "/data/Users/zyyh/runtime/blender-avatar/runs/motion-v46/character.blend",
+      "sha256": "8c721c17ad957ea300c465ee62c1608ea3f193e29076e94f951b27846cce7043",
+      "bytes": 39754545
+    },
+    "character-web.vrm": {
+      "path": "/data/Users/zyyh/runtime/blender-avatar/runs/motion-v46/character-web.vrm",
+      "sha256": "84b48414ba893198b646224fe50b4f852a1698ca1d15227fb26449a73a3fb65d",
+      "bytes": 12954948
+    },
+    "app.js": {
+      "path": "/data/Users/zyyh/runtime/blender-avatar/runs/motion-v46/app.js",
+      "sha256": "dee402848b9aae6675b61da609b94fc90ac12b150901a17f9e19462d82d68e29",
+      "bytes": 1822136
+    }
+  },
+  "protected": {
+    "input": "frozen hand-20261124",
+    "candidate": "motion-v46",
+    "body_non_stock_hair_faces": 5060,
+    "skin_hands_shoes_positions_uvs_weights_exact": true,
+    "deformation_garments_exact": true,
+    "rest_bones_unchanged": true,
+    "face_keys": 125,
+    "allowed": "face/hair meshes, new rigid details and reference palette; visible stock HairBack omitted"
+  },
+  "checks": {
+    "vrm": {
+      "errors": 0,
+      "warnings": 0,
+      "infos": 1,
+      "codes": []
+    },
+    "lida_codes": {
+      "rig": 0,
+      "rigid": 0,
+      "face": 0,
+      "hand": 2
+    },
+    "hair_contacts": {
+      "spots": 1,
+      "visible_spots": 0,
+      "visible_curve_mm": 0.1,
+      "hidden_curve_mm": 0.0,
+      "allowed_spots": 0,
+      "by_partner": {}
+    },
+    "five_actions": {
+      "modes": [
+        "rest",
+        "book",
+        "fist",
+        "lean",
+        "leg"
+      ],
+      "states": 15,
+      "native_screens": 40,
+      "stretched_hand_edges": 0,
+      "collapsed_hand_triangles": 0,
+      "petticoat_max_stretch": 1.0379802816966504
+    },
+    "continuous": {
+      "frames": 1440,
+      "samples": 72,
+      "nonfinite": 0,
+      "hair_max_penetration_m": 0,
+      "errors": [],
+      "mobileOverflow": false
+    },
+    "voice": {
+      "errors": [],
+      "mobileOverflow": false,
+      "pausedMouth": "0.000"
+    },
+    "evidence": {
+      "sources": 3,
+      "media": 64,
+      "states": {
+        "same": 67
+      },
+      "all_match": true
+    },
+    "preview": {
+      "url": "http://127.0.0.1:18772/",
+      "comparison": "http://127.0.0.1:18772/compare",
+      "comparisonImages": 8,
+      "downloads": 200,
+      "errors": []
+    },
+    "performance": {
+      "modelSHA": "84b48414ba893198b646224fe50b4f852a1698ca1d15227fb26449a73a3fb65d",
+      "requested": "software",
+      "actualHardware": false,
+      "errors": [],
+      "before": {
+        "frames": 66,
+        "time": 6297.300000190735,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "drawCalls": "47",
+        "triangles": "93144",
+        "profile": "software-toon-face-mtoon",
+        "pixelRatio": "0.8",
+        "width": 352,
+        "height": 384
+      },
+      "after": {
+        "frames": 202,
+        "time": 13325.300000190735,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "drawCalls": "47",
+        "triangles": "93144",
+        "profile": "software-toon-face-mtoon",
+        "pixelRatio": "0.8",
+        "width": 352,
+        "height": 384
+      },
+      "fps": 19.351166761525327,
+      "bundleSHA": "dee402848b9aae6675b61da609b94fc90ac12b150901a17f9e19462d82d68e29",
+      "viewport": {
+        "width": 1280,
+        "height": 1000
+      },
+      "url": "http://127.0.0.1:18772/"
+    }
+  },
+  "remaining": [
+    "Hair strand edges and flyaways need further sculpting; folds, embroidery and facial likeness are not illustration-grade.",
+    "Back/side design inferred from front reference.",
+    "Two prior Ring MCP estimation warnings retained; book thumb about 5.02 mm from conservative book OBB.",
+    "Sphere/OBB collision proxies and finite samples do not prove all frames/all poses are intersection-free.",
+    "Software browser measured 19.35 fps; target desktop GPU not tested, server GPUs occupied."
+  ],
+  "baseline": "hand-20261124: 90 files verified unchanged",
+  "activated": false,
+  "paid_services_used": false
+}
