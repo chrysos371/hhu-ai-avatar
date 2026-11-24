@@ -22,6 +22,7 @@ keys=face.data.shape_keys.key_blocks
 print('KEYS',list(keys.keys()),flush=True)
 head=rig.pose.bones['J_Bip_C_Head'];head.rotation_mode='QUATERNION'
 views=[('front',0,False),('side',math.pi/2,False),('back',math.pi,False),('face',0,True),('blink25',0,True),('blink50',0,True),('blink75',0,True),('blink',0,True),('mouth',0,True),('turn',0,True)]
+if '--art-views' in args:views[3:3]=[('oblique',math.pi/4,False),('face-oblique',math.pi/4,True)]
 for name,angle,close in views:
  for k in keys:k.value=0
  head.rotation_quaternion=Quaternion()
@@ -34,4 +35,4 @@ for name,angle,close in views:
   if k:k.value=.8
  target=Vector((0,.025,1.46 if close else .82));dist=3;c.ortho_scale=.48 if close else 1.85
  cam.location=target+Vector((math.sin(angle)*dist,-math.cos(angle)*dist,.015));cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler();scene.render.filepath=str(out/(name+'.png'));bpy.ops.render.render(write_still=True)
-(out/'manifest.json').write_text(json.dumps({'source':str(src),'sha256':hashlib.sha256(src.read_bytes()).hexdigest(),'script_sha256':hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),'blender':bpy.app.version_string,'engine':'Cycles CPU, 8 samples','views':[v[0] for v in views]},indent=2))
+(out/'manifest.json').write_text(json.dumps({'source':str(src),'sha256':hashlib.sha256(src.read_bytes()).hexdigest(),'script_sha256':hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),'blender':bpy.app.version_string,'engine':'Cycles CPU, 8 samples','art_views':'--art-views' in args,'views':[v[0] for v in views]},indent=2))
