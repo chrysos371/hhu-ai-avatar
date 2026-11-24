@@ -22,6 +22,7 @@ export class AvatarMotion {
   private loadRevision = 0;
   private ikError = 0;
   private time = 0;
+  private skirtBase?: THREE.Quaternion;
   mode: string = 'rest';
   constructor(private vrm: VRM) {
     this.book = vrm.scene.getObjectByName('Claude_Book') as THREE.SkinnedMesh;
@@ -52,9 +53,9 @@ export class AvatarMotion {
       const parts = finger === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
       const start = this.point(side + finger + parts[0]);
       const along = this.point(side + finger + parts[1]).sub(start).normalize();
-      const target = finger === 'Thumb' ? this.point(side + 'IndexProximal').sub(start).normalize().addScaledVector(palm, .7).normalize() : palm;
+      const target = finger === 'Thumb' ? this.point(side + 'IndexProximal').sub(start).normalize().addScaledVector(palm, fist ? .7 : .1).normalize() : palm;
       const axis = along.cross(target).normalize();
-      const angles = finger === 'Thumb' ? (fist ? [45, 45, 35] : [12, 18, 12]) : (fist ? [85, 95, 60] : [22, 35, 18]);
+      const angles = finger === 'Thumb' ? (fist ? [45, 45, 35] : [22, 5, 5]) : (fist ? [85, 95, 60] : [{ Index: 43, Middle: 57, Ring: 52, Little: 39 }[finger as 'Index'] ?? 45, 70, 45]);
       for (let i = 0; i < parts.length; i++) {
         const bone = this.node(side + finger + parts[i]); if (!bone?.parent) continue;
         const turn = q().setFromAxisAngle(axis, THREE.MathUtils.degToRad(angles[i]));
@@ -127,6 +128,13 @@ export class AvatarMotion {
     // Mixer owns proxies; procedural IK never feeds back into the mixer's cached constant tracks.
     for (const [role, proxy] of this.poseNodes) { const bone = this.node(role)!; bone.quaternion.copy(proxy.quaternion); if (role === 'hips') bone.position.copy(proxy.position); }
     this.sync();
+    const skirt = this.vrm.scene.getObjectByName('HHU_SkirtFront');
+    if (skirt) {
+      this.skirtBase ??= skirt.quaternion.clone();
+      const pitch = Math.max(0, -(this.node('leftUpperLeg')?.rotation.x ?? 0), -(this.node('rightUpperLeg')?.rotation.x ?? 0));
+      skirt.quaternion.copy(this.skirtBase).multiply(q().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.6 * Math.min(.8, pitch)));
+      skirt.updateWorldMatrix(false, true);
+    }
     for (const item of this.retiring) item.remaining -= delta;
     const done = this.retiring.filter(item => item.remaining <= 0);
     for (const item of done) item.action.stop(); this.retiring = this.retiring.filter(item => item.remaining > 0);

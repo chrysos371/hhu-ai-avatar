@@ -23,7 +23,7 @@ export function deformationReport(vrm: VRM) {
   const book = meshes.find(o => o.name === 'Claude_Book');
   const contact: Record<string, { nearestM: number; deepestM: number; vertices: number }> = {};
   let torsoPenetrationM = 0;
-  if (book) {
+  if (book?.visible) {
     book.geometry.computeBoundingBox(); const box = book.geometry.boundingBox!.clone().expandByScalar(.003);
     const origin = book.localToWorld(book.applyBoneTransform(0, new THREE.Vector3()));
     const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
