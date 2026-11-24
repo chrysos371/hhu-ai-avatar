@@ -8,6 +8,8 @@
 
 ## 本机代码与数据
 
+已接入[现成 DeepSeek 娘模型独立预览](audit/2026-11-24-deepseek-asset-preview/结果.md)（[实际截图](audit/2026-11-24-deepseek-asset-preview/结果.html)）：使用 Nike 原版 VRM，保留署名和 CC BY-NC-SA 4.0；旋转、表情、音频口型已实测，未替换默认形象。
+
 2026-11-24 角色绑定与动作修复：见[运行说明](docs/角色动作与绑定.md)、[验证结果](audit/2026-11-24-avatar-motion/结果.md)及[素材与工具归属](NOTICE-avatar.md)。
 
 后续手部收尾及精修对照：见[建模回归基线](docs/建模回归基线.md)与[手部收尾记录](audit/2026-11-24-avatar-hand-baseline/结果.md)。
