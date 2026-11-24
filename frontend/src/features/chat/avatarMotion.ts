@@ -52,7 +52,33 @@ export class AvatarMotion {
   private point(role: string) { return this.node(role)?.getWorldPosition(v()) ?? v(); }
   private sync = () => { this.vrm.humanoid.update(); this.vrm.scene.updateMatrixWorld(true); };
   private restore() { for (const [role, rotation] of this.base) this.node(role)!.quaternion.copy(rotation); this.sync(); }
+  private curlCheckedRig(side: 'left' | 'right', fist: boolean) {
+    const profile = this.vrm.scene.userData.hhuHandRig;
+    const hand = profile?.version === 1 && profile.space === 'gltf-rest-axes' ? profile.hands?.[side] : undefined;
+    const fingers = ['Index', 'Middle', 'Ring', 'Little', 'Thumb'];
+    if (!hand || !fingers.every(f => hand.axes?.[f]?.length === 3 && hand.axes[f].every((axis: number[]) => axis.length === 3 && axis.every(Number.isFinite) && Math.abs(Math.hypot(...axis) - 1) < .01))
+      || !Array.isArray(hand.fistThumb) || hand.fistThumb.length !== 4 || !hand.fistThumb.every((n: number) => Number.isFinite(n) && n >= 0 && n <= 90)) return false;
+    this.sync(); const orientation = this.vrm.humanoid.getRawBoneNode((side + 'Hand') as Role)!.getWorldQuaternion(q());
+    for (const finger of fingers) {
+      const parts = finger === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
+      const angles = finger === 'Thumb' ? (fist ? hand.fistThumb : [22, 5, 5, 0]) : (fist ? [85, 95, 60] : [{ Index: 70, Middle: 80, Ring: 78, Little: 68 }[finger as 'Index'] ?? 45, 70, 45]);
+      const parentTurn = q();
+      for (let i = 0; i < 3; i++) {
+        const bone = this.node(side + finger + parts[i]); if (!bone?.parent) continue;
+        const axis = new THREE.Vector3().fromArray(hand.axes[finger][i]).applyQuaternion(orientation).applyQuaternion(parentTurn);
+        const turn = q().setFromAxisAngle(axis, THREE.MathUtils.degToRad(angles[i]));
+        if (finger === 'Thumb' && i === 0 && angles[3]) {
+          const oppose = new THREE.Vector3().fromArray(hand.opposeAxis).applyQuaternion(orientation);
+          turn.premultiply(q().setFromAxisAngle(oppose, THREE.MathUtils.degToRad(angles[3])));
+        }
+        const world = turn.clone().multiply(bone.getWorldQuaternion(q()));
+        bone.quaternion.copy(bone.parent.getWorldQuaternion(q()).invert().multiply(world)); this.sync(); parentTurn.premultiply(turn);
+      }
+    }
+    return true;
+  }
   private curl(side: 'left' | 'right', fist: boolean) {
+    if (this.curlCheckedRig(side, fist)) return;
     this.sync(); const direction = this.point(side + 'MiddleProximal').sub(this.point(side + 'Hand')).normalize();
     const thumb = this.point(side + 'ThumbMetacarpal').sub(this.point(side + 'Hand'));
     thumb.addScaledVector(direction, -thumb.dot(direction)).normalize();
