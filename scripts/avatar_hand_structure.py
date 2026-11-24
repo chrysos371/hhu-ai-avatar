@@ -4,10 +4,12 @@ from mathutils import Vector,Matrix
 r=pathlib.Path('/data/Users/zyyh/runtime/blender-avatar');args=sys.argv[sys.argv.index('--')+1:];out=r/'runs'/args[0];out.mkdir(exist_ok=False)
 sys.path.insert(0,str(r/'addons'));bpy.ops.preferences.addon_enable(module='io_scene_vrm');bpy.ops.wm.open_mainfile(filepath=str(r/'runs/motion-v21/character.blend'))
 rig=bpy.data.objects['Armature'];body=bpy.data.objects['Body'];angle=math.radians(float(args[1]));scale=float(args[2]);report={};changes={}
+def world(o):
+ return world(o.parent)@o.matrix_parent_inverse@o.matrix_basis if o.parent else o.matrix_basis.copy()
 for side in ['L','R']:
  names=[f'J_Bip_{side}_Thumb{k}' for k in [1,2,3]];root=rig.data.bones[names[0]].head_local.copy();back=Vector((0,0,1));rotation=Matrix.Rotation(angle*(1 if side=='L' else -1),3,back);linear=rotation*scale
  def deform(o):
-  to_arm=rig.matrix_world.inverted()@o.matrix_world;to_local=to_arm.inverted();group={g.index for g in o.vertex_groups if g.name in names};changed=[];maxdelta=0.
+  to_arm=world(rig).inverted()@world(o);to_local=to_arm.inverted();group={g.index for g in o.vertex_groups if g.name in names};changed=[];maxdelta=0.
   for v in o.data.vertices:
    weight=sum(g.weight for g in v.groups if g.group in group)
    if weight<1e-7:continue
