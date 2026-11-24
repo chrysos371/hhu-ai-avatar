@@ -178,6 +178,7 @@ export class AvatarMotion {
       }
     }
   }
+  snapshotClips() { return [...this.actions.entries()].filter(([name]) => name !== 'imported').map(([name, action]) => ({ name, clip: THREE.AnimationClip.toJSON(action.getClip()) })); }
   report() { return { mode: this.mode, time: this.time, transitionActions: this.retiring.length,
     bookAttached: this.gripAttached, bookWeight: this.actions.get('book')!.isRunning() ? this.actions.get('book')!.getEffectiveWeight() : 0, ikErrorM: this.ikError,
     authoredClips: [...this.actions.keys()].filter(k => k !== 'imported'), source: 'project-authored VRMAnimation humanoid tracks + AnimationMixer; optional VRMA loader' }; }
