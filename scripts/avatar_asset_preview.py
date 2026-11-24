@@ -13,6 +13,7 @@ html='''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="view
 document.querySelector('#head-focus').onclick=()=>{if(window.study?.metrics.loaded){window.study.setStage('model');window.study.reviewCamera('head','front')}};
 document.querySelector('#show-model').addEventListener('click',()=>{if(window.study?.metrics.loaded)window.study.reviewCamera('full','front')});
 document.querySelector('#happy').onclick=()=>{if(window.study?.metrics.loaded){window.study.setStage('model');const e=window.study.vrm.expressionManager;e.setValue('happy',e.getValue('happy')>.5?0:1)}};
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>window.study?.vrm?.expressionManager.setValue('happy',0)));
 </script></html>'''
 files={'/app.js':root/'app.js','/character.vrm':root/'DeepSeek-chan.vrm','/README.zh-CN.md':root/'README.zh-CN.md','/LICENSE':root/'LICENSE','/source.json':root/'source.json','/author-preview.png':root/'author-preview.png','/speech.mp3':speech/'speech.mp3','/speech.json':speech/'speech.json'}
 class Handler(http.server.BaseHTTPRequestHandler):

@@ -17,7 +17,7 @@ const status=document.querySelector('#status')!;const audio=document.querySelect
 let mode='neutral',vrm:any=null,head:any=null,previous=0,frames:any[]=[],animation=0,disposed=false;
 const rest=new THREE.Quaternion();let disposeSourceMaterials=()=>{};
 let lastStudyPose='';
-let chatStatus='loading';let playOnReady=false;let rig:ReturnType<typeof createAvatarRig>|null=null;let showChat=true;let previousMouthKey='';
+let chatStatus=previewConfig.startFull?'inactive':'loading';let playOnReady=false;let rig:ReturnType<typeof createAvatarRig>|null=null;let showChat=true;let previousMouthKey='';
 function setStage(chat:boolean){showChat=chat;document.querySelector<HTMLElement>('#model')!.parentElement!.hidden=chat;document.querySelector<HTMLElement>('#chat')!.parentElement!.hidden=!chat;if(chat&&!rig){rig=createAvatarRig(document.querySelector<HTMLElement>('#chat')!,{mouth:null},s=>{chatStatus=s;if(s==='ready'&&playOnReady){playOnReady=false;void audio.play()}},'/character.vrm');previousMouthKey=''}else if(!chat&&rig){rig.dispose();rig=null;chatStatus='inactive'}}
 setStage(!previewConfig.startFull);document.querySelector('#show-model')!.addEventListener('click',()=>setStage(false));document.querySelector('#show-chat')!.addEventListener('click',()=>setStage(true));
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser));
