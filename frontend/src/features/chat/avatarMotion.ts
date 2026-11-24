@@ -57,7 +57,8 @@ export class AvatarMotion {
     const hand = profile?.version === 1 && profile.space === 'gltf-rest-axes' ? profile.hands?.[side] : undefined;
     const fingers = ['Index', 'Middle', 'Ring', 'Little', 'Thumb'];
     if (!hand || !fingers.every(f => hand.axes?.[f]?.length === 3 && hand.axes[f].every((axis: number[]) => axis.length === 3 && axis.every(Number.isFinite) && Math.abs(Math.hypot(...axis) - 1) < .01))
-      || !Array.isArray(hand.fistThumb) || hand.fistThumb.length !== 4 || !hand.fistThumb.every((n: number) => Number.isFinite(n) && n >= 0 && n <= 90)) return false;
+      || !Array.isArray(hand.fistThumb) || hand.fistThumb.length !== 4 || !hand.fistThumb.every((n: number) => Number.isFinite(n) && n >= 0 && n <= 90)
+      || !Array.isArray(hand.opposeAxis) || hand.opposeAxis.length !== 3 || !hand.opposeAxis.every(Number.isFinite) || Math.abs(Math.hypot(...hand.opposeAxis) - 1) > .01) return false;
     this.sync(); const orientation = this.vrm.humanoid.getRawBoneNode((side + 'Hand') as Role)!.getWorldQuaternion(q());
     for (const finger of fingers) {
       const parts = finger === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
