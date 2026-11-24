@@ -21,6 +21,18 @@ export function deformationReport(vrm: VRM, includeHair = false) {
   vrm.scene.updateMatrixWorld(true);
   const meshes: THREE.SkinnedMesh[] = []; vrm.scene.traverse(o => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
   const book = meshes.find(o => o.name === 'Claude_Book');
+  const handIntegrity = { checkedVertices: 0, maxWristDistanceM: 0, escapedVertices: 0 };
+  for (const body of meshes.filter(o => o.name.startsWith('Body'))) {
+    const ids = body.geometry.getAttribute('skinIndex'), weights = body.geometry.getAttribute('skinWeight');
+    for (let i = 0; i < ids.count; i++) {
+      let owner = '', strongest = 0;
+      for (let k = 0; k < 4; k++) if (weights.getComponent(i, k) > strongest) { strongest = weights.getComponent(i, k); owner = body.skeleton.bones[ids.getComponent(i, k)]?.name ?? ''; }
+      const side = /J_Bip_([LR])_(Hand|Thumb|Index|Middle|Ring|Little)/.exec(owner); if (!side) continue;
+      const wrist = vrm.humanoid.getRawBoneNode(side[1] === 'L' ? 'leftHand' : 'rightHand'); if (!wrist) continue;
+      const distance = world(body, i).distanceTo(wrist.getWorldPosition(new THREE.Vector3()));
+      handIntegrity.checkedVertices++; handIntegrity.maxWristDistanceM = Math.max(handIntegrity.maxWristDistanceM, distance); if (distance > .22) handIntegrity.escapedVertices++;
+    }
+  }
   const contact: Record<string, { nearestM: number; deepestM: number; vertices: number }> = {};
   let torsoPenetrationM = 0;
   if (book?.visible) {
@@ -72,5 +84,5 @@ export function deformationReport(vrm: VRM, includeHair = false) {
       }
     }
   }
-  return { contact, torsoPenetrationM, garments, hair, scope: 'actual skinned hand vertices vs rigid book OBB; torso vertices vs book; garment edge stretch. OBB is conservative, not full triangle collision.' };
+  return { contact, torsoPenetrationM, garments, hair, handIntegrity, scope: 'actual skinned hand vertices vs rigid book OBB; torso vertices vs book; garment edge stretch. OBB is conservative, not full triangle collision.' };
 }
