@@ -1,37 +1,33 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Brain, Network, SlidersHorizontal, RotateCcw, X, ArrowUpRight, Sparkles, Move, MousePointer2 } from 'lucide-react';
+import { Brain, Network, SlidersHorizontal, RotateCcw, X, ArrowUpRight, Sparkles, Move, MousePointer2, ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from 'lucide-react';
 import type { MemoryRow } from '../../lib/types';
 import { formatTime } from '../../lib/api';
 import { buildMemoryGraph, DEMO_MEMORIES, layoutMemoryGraph, MEMORY_TYPES, RELATION_LABELS } from './memoryGraph';
 import type { GraphNode, MemoryGraphModel, Point } from './memoryGraph';
+import { BRAIN_CONTOURS, INITIAL_ORBIT, ORBIT_STEP, cameraDeltaToWorld, orbitBy, rotatePoint, spatializeLayout } from './graphSpace';
+import type { Orbit, Point3 } from './graphSpace';
 import './MemoryGraph.css';
 
 type View = { x: number; y: number; k: number };
 const INITIAL_VIEW: View = { x: 0, y: 0, k: 1 };
-// Decorative projected contours only: these curves are never memory nodes or edges.
-function BrainContours() {
-  const paths = useMemo(() => [-1, 1].flatMap(side => Array.from({length: 22}, (_, ring) => {
-    const latitude = -.5 * Math.PI + (ring + 1) / 23 * Math.PI;
-    const points = Array.from({length: 101}, (_, step) => {
-      const t = step / 100 * Math.PI * 2;
-      const fold = 1 + .025 * Math.sin(t * 5 + latitude * 6);
-      const x = side * (160 + Math.cos(latitude) * Math.cos(t) * 170 * fold);
-      const y = Math.sin(latitude) * 243 + Math.cos(latitude) * 7 * Math.sin(t * 5 + latitude * 4);
-      const z = Math.cos(latitude) * Math.sin(t) * 115;
-      return {x: x * .97 + z * .23, y: y * .94 - z * .25 + x * .055};
-    });
-    return {d: points.map((p,i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') + 'Z', side, ring};
-  })), []);
+// Decoration shares the graph camera, while remaining separate from memory edges.
+function BrainContours({ orbit }: { orbit: Orbit }) {
+  const paths = useMemo(() => BRAIN_CONTOURS.map(({points, side, ring}) => ({
+    d: points.map((point,i) => { const p = rotatePoint(point, orbit); return `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(' ') + 'Z', side, ring,
+  })), [orbit]);
   return <g className="mg-brain" aria-hidden="true">{paths.map(({d, side, ring}) => <path key={`${side}:${ring}`} d={d} className={side < 0 ? 'mg-contour-left' : 'mg-contour-right'} />)}</g>;
 }
 
 function GraphCanvas({ graph, brain, selected, onSelect, focus }: { graph: MemoryGraphModel; brain: boolean; selected?: string; onSelect: (id: string) => void; focus: boolean }) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [positions, setPositions] = useState(() => layoutMemoryGraph(graph, brain));
+  const [positions, setPositions] = useState(() => spatializeLayout(graph, layoutMemoryGraph(graph, brain), brain));
+  const [orbit, setOrbit] = useState(INITIAL_ORBIT);
+  const projected = useMemo(() => Object.fromEntries(Object.entries(positions).map(([id, p]) => [id, rotatePoint(p, orbit)])), [positions, orbit]);
   const [view, setView] = useState(INITIAL_VIEW);
   const [hover, setHover] = useState<string>();
   const marker = useId().replace(/:/g, '');
-  const gesture = useRef<{ pointer: number; start: Point; view: View; node?: string; position?: Point; moved: boolean } | null>(null);
+  const gesture = useRef<{ pointer: number; start: Point; view: View; orbit: Orbit; mode: 'node' | 'pan' | 'rotate'; node?: string; position?: Point3; moved: boolean } | null>(null);
+  function resetCamera() { setView(INITIAL_VIEW); setOrbit(INITIAL_ORBIT); }
   const active = hover ?? selected;
   const adjacent = new Set<string>(active ? [active] : []);
   graph.edges.forEach(edge => { if (edge.source === active) adjacent.add(edge.target); if (edge.target === active) adjacent.add(edge.source); });
@@ -58,21 +54,27 @@ function GraphCanvas({ graph, brain, selected, onSelect, focus }: { graph: Memor
     return () => svg.removeEventListener('wheel', wheel);
   }, []);
   return <div className="mg-canvas-wrap">
-    <svg ref={svgRef} className="mg-canvas" viewBox="-520 -340 1040 680" role="group" aria-label="记忆关系图，可拖动节点、拖动空白平移、滚轮缩放" tabIndex={0}
+    <svg ref={svgRef} className="mg-canvas" viewBox="-520 -340 1040 680" role="group" aria-label="记忆关系图，拖动空白旋转，Shift加拖动平移，拖动节点，滚轮缩放" tabIndex={0}
       onKeyDown={event => {
         if (event.target !== event.currentTarget) return;
         const key = event.key;
         if (key === '+' || key === '=') zoom(1.2); else if (key === '-') zoom(1 / 1.2);
-        else if (key === '0') setView(INITIAL_VIEW);
-        else if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) setView(old => ({ ...old, x: old.x + (key === 'ArrowLeft' ? 30 : key === 'ArrowRight' ? -30 : 0), y: old.y + (key === 'ArrowUp' ? 30 : key === 'ArrowDown' ? -30 : 0) }));
+        else if (key === '0') resetCamera();
+        else if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) {
+          if (event.shiftKey) setView(old => ({ ...old, x: old.x + (key === 'ArrowLeft' ? 30 : key === 'ArrowRight' ? -30 : 0), y: old.y + (key === 'ArrowUp' ? 30 : key === 'ArrowDown' ? -30 : 0) }));
+          else setOrbit(old => orbitBy(old, key === 'ArrowLeft' ? -ORBIT_STEP : key === 'ArrowRight' ? ORBIT_STEP : 0, key === 'ArrowUp' ? -ORBIT_STEP : key === 'ArrowDown' ? ORBIT_STEP : 0));
+        }
         else return;
         event.preventDefault();
       }}
+      onContextMenu={event => event.preventDefault()}
       onPointerDown={event => {
-        if (event.button !== 0) return;
+        if ((event.button !== 0 && event.button !== 2) || gesture.current || event.isPrimary === false) return;
         const target = event.target as Element;
         const node = target.closest('[data-node]')?.getAttribute('data-node') ?? undefined;
-        gesture.current = { pointer: event.pointerId, start: point(event.clientX, event.clientY), view, node, position: node ? positions[node] : undefined, moved: false };
+        const mode = event.shiftKey || event.button === 2 ? 'pan' : node ? 'node' : 'rotate';
+        gesture.current = { pointer: event.pointerId, start: point(event.clientX, event.clientY), view, orbit, mode, node, position: node ? positions[node] : undefined, moved: false };
+        setHover(undefined);
         event.currentTarget.setPointerCapture?.(event.pointerId);
       }}
       onPointerMove={event => {
@@ -81,29 +83,35 @@ function GraphCanvas({ graph, brain, selected, onSelect, focus }: { graph: Memor
         const p = point(event.clientX, event.clientY), dx = p.x - drag.start.x, dy = p.y - drag.start.y;
         if (Math.hypot(dx,dy) > 3) drag.moved = true;
         if (!drag.moved) return;
-        if (drag.node && drag.position) setPositions(old => ({ ...old, [drag.node!]: { x: drag.position!.x + dx / drag.view.k, y: drag.position!.y + dy / drag.view.k } }));
+        if (drag.mode === 'node' && drag.node && drag.position) {
+          const delta = cameraDeltaToWorld({ x: dx / drag.view.k, y: dy / drag.view.k }, drag.orbit);
+          const origin = drag.position;
+          setPositions(old => ({ ...old, [drag.node!]: { x: origin.x + delta.x, y: origin.y + delta.y, z: origin.z + delta.z } }));
+        } else if (drag.mode === 'rotate') setOrbit(orbitBy(drag.orbit, dx * .007, dy * .007));
         else setView({ ...drag.view, x: drag.view.x + dx, y: drag.view.y + dy });
       }}
-      onPointerUp={event => { const drag = gesture.current; if (drag && !drag.moved && drag.node) onSelect(drag.node); gesture.current = null; event.currentTarget.releasePointerCapture?.(event.pointerId); }}
-      onPointerCancel={() => { gesture.current = null; }}>
+      onPointerUp={event => { const drag = gesture.current; if (drag?.pointer !== event.pointerId) return; if (!drag.moved && drag.mode === 'node' && drag.node) onSelect(drag.node); gesture.current = null; event.currentTarget.releasePointerCapture?.(event.pointerId); }}
+      onPointerCancel={event => { if (gesture.current?.pointer === event.pointerId) gesture.current = null; }}
+      onLostPointerCapture={() => { gesture.current = null; }}>
       <defs>
         <radialGradient id={`${marker}-glow`}><stop offset="0" stopColor="#69519c" stopOpacity=".16" /><stop offset="1" stopColor="#0d1019" stopOpacity="0" /></radialGradient>
         <marker id={`${marker}-arrow`} markerWidth="6" markerHeight="6" refX="9" refY="3" orient="auto"><path d="M 0 0 L 6 3 L 0 6 Z" fill="#c7b6ee" /></marker>
       </defs>
-      <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`} data-testid="graph-viewport">
+      <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`} data-testid="graph-viewport" data-yaw={orbit.yaw} data-pitch={orbit.pitch}>
         <ellipse rx="470" ry="315" fill={`url(#${marker}-glow)`} />
-        {brain && <BrainContours />}
+        {brain && <BrainContours orbit={orbit} />}
         <g aria-hidden="true">{graph.edges.filter(edge => visible(edge.source) && visible(edge.target)).map((edge,i) => {
-          const a = positions[edge.source], b = positions[edge.target], highlighted = edge.source === active || edge.target === active;
+          const a = projected[edge.source], b = projected[edge.target], highlighted = edge.source === active || edge.target === active;
           const bend = edge.kind === 'version' ? .13 : .06;
           return <path key={i} d={`M${a.x},${a.y} Q${(a.x+b.x)/2-(b.y-a.y)*bend},${(a.y+b.y)/2+(b.x-a.x)*bend} ${b.x},${b.y}`} fill="none" className={`mg-link mg-link-${edge.kind}${highlighted ? ' mg-link-active' : ''}`} opacity={active && !highlighted ? .08 : undefined} markerEnd={edge.kind === 'version' ? `url(#${marker}-arrow)` : undefined}><title>{edge.label}</title></path>;
         })}</g>
-        {graph.nodes.filter(node => visible(node.id)).map(node => {
-          const p = positions[node.id], chosen = node.id === selected, related = adjacent.has(node.id);
-          const radius = node.kind === 'memory' ? node.radius * .55 : node.kind === 'type' ? 5 : 2.3;
+        {graph.nodes.filter(node => visible(node.id)).sort((a,b) => projected[a.id].z - projected[b.id].z).map(node => {
+          const p = projected[node.id], chosen = node.id === selected, related = adjacent.has(node.id);
+          const depthScale = Math.max(.65, Math.min(1.3, 1 + p.z / 900));
+          const radius = (node.kind === 'memory' ? node.radius * .55 : node.kind === 'type' ? 5 : 2.3) * depthScale;
           const label = node.label.length > 15 ? node.label.slice(0,15) + '…' : node.label;
           return <g key={node.id} data-node={node.id} transform={`translate(${p.x} ${p.y})`} role="button" tabIndex={0} aria-label={node.kind === 'memory' ? `记忆 #${node.memory!.id}：${node.label}` : node.label} aria-pressed={chosen}
-            className={`mg-node mg-node-${node.kind}${chosen ? ' mg-node-selected' : ''}`} style={{ color: node.color, opacity: active && !related ? .16 : 1 }}
+            className={`mg-node mg-node-${node.kind}${chosen ? ' mg-node-selected' : ''}`} style={{ color: node.color, opacity: (active && !related ? .16 : 1) * Math.max(.45, Math.min(1, .8 + p.z / 900)) }}
             onMouseEnter={() => setHover(node.id)} onMouseLeave={() => setHover(undefined)}
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(node.id); } }}>
             <title>{node.label}</title>
@@ -114,8 +122,14 @@ function GraphCanvas({ graph, brain, selected, onSelect, focus }: { graph: Memor
         })}
       </g>
     </svg>
-    <div className="mg-zoom"><button type="button" aria-label="放大图谱" onClick={() => zoom(1.25)}>＋</button><button type="button" aria-label="缩小图谱" onClick={() => zoom(.8)}>−</button><button type="button" onClick={() => setView(INITIAL_VIEW)} aria-label="复位"> <RotateCcw size={14} /></button><span>{Math.round(view.k * 100)}%</span></div>
-    <span className="mg-canvas-hint"><Move size={12} /> 拖动探索 <span>·</span> 滚轮缩放</span>
+    <div className="mg-zoom"><button type="button" aria-label="放大图谱" onClick={() => zoom(1.25)}>＋</button><button type="button" aria-label="缩小图谱" onClick={() => zoom(.8)}>−</button><button type="button" onClick={resetCamera} aria-label="复位"> <RotateCcw size={14} /></button><span>{Math.round(view.k * 100)}%</span></div>
+    <div className="mg-orbit" role="group" aria-label="旋转图谱">
+      <button aria-label="向左旋转" onClick={() => setOrbit(old => orbitBy(old, -ORBIT_STEP, 0))}><ArrowLeft size={13} /></button>
+      <button aria-label="向上旋转" onClick={() => setOrbit(old => orbitBy(old, 0, -ORBIT_STEP))}><ArrowUp size={13} /></button>
+      <button aria-label="向下旋转" onClick={() => setOrbit(old => orbitBy(old, 0, ORBIT_STEP))}><ArrowDown size={13} /></button>
+      <button aria-label="向右旋转" onClick={() => setOrbit(old => orbitBy(old, ORBIT_STEP, 0))}><ArrowRight size={13} /></button>
+    </div>
+    <span className="mg-canvas-hint"><Move size={12} /> 拖动旋转 <span>·</span> Shift＋拖动平移 <span>·</span> 滚轮缩放</span>
   </div>;
 }
 

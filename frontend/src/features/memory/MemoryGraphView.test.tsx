@@ -41,3 +41,25 @@ it('defaults to graph and opens the existing source/correction panel for real no
   expect(screen.getByLabelText('记忆纠正内容')).toHaveValue('喜欢阅读');
   expect(fetcher.mock.calls.every(([url]) => !url.includes('batch-draft') && !url.includes('/memory/-'))).toBe(true);
 });
+
+it('rotates nodes and the brain together using buttons and keyboard, then resets the camera', () => {
+  render(<MemoryGraph rows={[row]} onOpenMemory={vi.fn()} />);
+  const node=screen.getByRole('button',{name:'记忆 #1：喜欢阅读'});
+  const original=node.getAttribute('transform');
+  const contour=document.querySelector('.mg-brain path')!;
+  const originalContour=contour.getAttribute('d');
+  fireEvent.click(screen.getByRole('button',{name:'向右旋转'}));
+  expect(node.getAttribute('transform')).not.toBe(original);
+  expect(contour.getAttribute('d')).not.toBe(originalContour);
+  const canvas=screen.getByRole('group',{name:/记忆关系图/});
+  const yaw=screen.getByTestId('graph-viewport').getAttribute('data-yaw');
+  fireEvent.keyDown(canvas,{key:'ArrowUp'});
+  expect(screen.getByTestId('graph-viewport').getAttribute('data-yaw')).toBe(yaw);
+  const rotated=node.getAttribute('transform');
+  fireEvent.keyDown(canvas,{key:'ArrowRight',shiftKey:true});
+  expect(node.getAttribute('transform')).toBe(rotated);
+  expect(screen.getByTestId('graph-viewport').getAttribute('transform')).toContain('-30');
+  fireEvent.click(screen.getByRole('button',{name:'复位'}));
+  expect(node.getAttribute('transform')).toBe(original);
+  expect(contour.getAttribute('d')).toBe(originalContour);
+});
