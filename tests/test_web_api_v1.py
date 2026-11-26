@@ -220,3 +220,28 @@ def test_memory_correction_and_filter_api(api_v1):
     assert len(rows) == 1 and "小张" in rows[0]["content"]
     assert len(r("/api/v1/memory?history=1")[1]["data"]) == 2
     assert r("/api/v1/memory?since=NaN")[0] == 422
+
+
+def test_memory_graph_metadata_retains_tags_shared_source_without_writing(api_v1):
+    from avatar.brain.memory import MemoryStore
+    r, server = api_v1
+    memory = MemoryStore(server.db_path)
+    try:
+        source = memory.add_message('user', '喜欢阅读，周末去图书馆。', 'graph-test')
+        first = memory.remember('喜欢阅读', memory_type='preference', tags=['阅读', '休闲'], source_message_id=source)
+        second = memory.remember('周末去图书馆', memory_type='goal', tags=['阅读'], source_message_id=source)
+        revision = memory.context_revision
+    finally:
+        memory.close()
+    rows = r('/api/v1/memory')[1]['data']
+    by_id = {row['id']: row for row in rows}
+    assert by_id[first]['tags'] == ['休闲', '阅读']
+    assert by_id[second]['tags'] == ['阅读']
+    assert by_id[first]['source_message_ids'] == [source]
+    assert by_id[second]['source_message_ids'] == [source]
+    assert 'content_vector' not in by_id[first]
+    memory = MemoryStore(server.db_path)
+    try:
+        assert memory.context_revision == revision
+    finally:
+        memory.close()

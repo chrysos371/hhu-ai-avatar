@@ -323,6 +323,11 @@ class V1API:
                     | {
                         "strength": self.memory.memory_strength(r),
                         "confirmation_status": confirmation,
+                        "tags": [tag[0] for tag in self.store.conn.execute(
+                            "SELECT DISTINCT tag FROM memory_tags WHERE fragment_id=? ORDER BY tag", (r["id"],)
+                        )],
+                        "source_message_ids": sorted({s["source_message_id"] for s in sources
+                                                      if s["source_message_id"] is not None}),
                     }
                 )
             if get("confirmation") is not None:

@@ -46,6 +46,7 @@ export interface MemoryRow {
     created_at: number;
   }[];
   tags?: string[];
+  source_message_ids?: number[];
 }
 export interface Reminder {
   id: number;
