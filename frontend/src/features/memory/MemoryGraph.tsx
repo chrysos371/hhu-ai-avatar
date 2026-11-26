@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Brain, Network, SlidersHorizontal, RotateCcw, X, ArrowUpRight, Sparkles, Move, MousePointer2 } from 'lucide-react';
 import type { MemoryRow } from '../../lib/types';
 import { formatTime } from '../../lib/api';
 import { buildMemoryGraph, DEMO_MEMORIES, layoutMemoryGraph, MEMORY_TYPES, RELATION_LABELS } from './memoryGraph';
@@ -7,16 +8,21 @@ import './MemoryGraph.css';
 
 type View = { x: number; y: number; k: number };
 const INITIAL_VIEW: View = { x: 0, y: 0, k: 1 };
-const LOBE = 'M -18 -265 C -60 -295 -115 -285 -143 -269 C -204 -287 -249 -260 -271 -228 C -330 -224 -362 -184 -355 -139 C -401 -107 -401 -47 -377 -18 C -408 26 -390 85 -359 108 C -365 163 -322 206 -279 205 C -249 251 -202 260 -163 240 C -115 272 -57 254 -25 217 C -10 170 -18 117 -16 62 C -24 11 -13 -33 -20 -85 C -12 -140 -24 -210 -18 -265 Z';
-
-function BrainOutline() {
-  return <g className="mg-brain" aria-hidden="true">
-    {[-1, 1].map(side => <g key={side} transform={side === 1 ? undefined : 'scale(-1 1)'}>
-      <path d={LOBE} className="mg-lobe" />
-      <path d="M -143 -269 C -155 -235 -100 -220 -108 -180 S -178 -167 -188 -113 S -138 -67 -156 -13 S -217 30 -198 85 S -130 139 -163 240 M -271 -228 C -249 -190 -307 -170 -280 -125 S -205 -112 -222 -59 S -315 -25 -290 34 S -231 65 -254 120 S -302 153 -279 205 M -355 -139 Q -314 -96 -337 -60 M -108 -180 Q -51 -162 -68 -113 M -359 108 Q -308 95 -304 147 M -198 85 Q -89 71 -76 119 Q -49 153 -25 217" className="mg-fold" />
-    </g>)}
-    <path d="M 0 -274 L 0 245" className="mg-midline" />
-  </g>;
+// Decorative projected contours only: these curves are never memory nodes or edges.
+function BrainContours() {
+  const paths = useMemo(() => [-1, 1].flatMap(side => Array.from({length: 22}, (_, ring) => {
+    const latitude = -.5 * Math.PI + (ring + 1) / 23 * Math.PI;
+    const points = Array.from({length: 101}, (_, step) => {
+      const t = step / 100 * Math.PI * 2;
+      const fold = 1 + .025 * Math.sin(t * 5 + latitude * 6);
+      const x = side * (160 + Math.cos(latitude) * Math.cos(t) * 170 * fold);
+      const y = Math.sin(latitude) * 243 + Math.cos(latitude) * 7 * Math.sin(t * 5 + latitude * 4);
+      const z = Math.cos(latitude) * Math.sin(t) * 115;
+      return {x: x * .97 + z * .23, y: y * .94 - z * .25 + x * .055};
+    });
+    return {d: points.map((p,i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') + 'Z', side, ring};
+  })), []);
+  return <g className="mg-brain" aria-hidden="true">{paths.map(({d, side, ring}) => <path key={`${side}:${ring}`} d={d} className={side < 0 ? 'mg-contour-left' : 'mg-contour-right'} />)}</g>;
 }
 
 function GraphCanvas({ graph, brain, selected, onSelect, focus }: { graph: MemoryGraphModel; brain: boolean; selected?: string; onSelect: (id: string) => void; focus: boolean }) {
@@ -81,33 +87,35 @@ function GraphCanvas({ graph, brain, selected, onSelect, focus }: { graph: Memor
       onPointerUp={event => { const drag = gesture.current; if (drag && !drag.moved && drag.node) onSelect(drag.node); gesture.current = null; event.currentTarget.releasePointerCapture?.(event.pointerId); }}
       onPointerCancel={() => { gesture.current = null; }}>
       <defs>
-        <radialGradient id={`${marker}-glow`}><stop offset="0" stopColor="#29425d" stopOpacity=".32" /><stop offset="1" stopColor="#111b2a" stopOpacity="0" /></radialGradient>
-        <marker id={`${marker}-arrow`} markerWidth="6" markerHeight="6" refX="9" refY="3" orient="auto"><path d="M 0 0 L 6 3 L 0 6 Z" fill="#f0cf8f" /></marker>
+        <radialGradient id={`${marker}-glow`}><stop offset="0" stopColor="#69519c" stopOpacity=".16" /><stop offset="1" stopColor="#0d1019" stopOpacity="0" /></radialGradient>
+        <marker id={`${marker}-arrow`} markerWidth="6" markerHeight="6" refX="9" refY="3" orient="auto"><path d="M 0 0 L 6 3 L 0 6 Z" fill="#c7b6ee" /></marker>
       </defs>
       <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`} data-testid="graph-viewport">
         <ellipse rx="470" ry="315" fill={`url(#${marker}-glow)`} />
-        {brain && <BrainOutline />}
+        {brain && <BrainContours />}
         <g aria-hidden="true">{graph.edges.filter(edge => visible(edge.source) && visible(edge.target)).map((edge,i) => {
           const a = positions[edge.source], b = positions[edge.target], highlighted = edge.source === active || edge.target === active;
-          return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`mg-link mg-link-${edge.kind}${highlighted ? ' mg-link-active' : ''}`} opacity={active && !highlighted ? .12 : undefined} markerEnd={edge.kind === 'version' ? `url(#${marker}-arrow)` : undefined}><title>{edge.label}</title></line>;
+          const bend = edge.kind === 'version' ? .13 : .06;
+          return <path key={i} d={`M${a.x},${a.y} Q${(a.x+b.x)/2-(b.y-a.y)*bend},${(a.y+b.y)/2+(b.x-a.x)*bend} ${b.x},${b.y}`} fill="none" className={`mg-link mg-link-${edge.kind}${highlighted ? ' mg-link-active' : ''}`} opacity={active && !highlighted ? .08 : undefined} markerEnd={edge.kind === 'version' ? `url(#${marker}-arrow)` : undefined}><title>{edge.label}</title></path>;
         })}</g>
         {graph.nodes.filter(node => visible(node.id)).map(node => {
           const p = positions[node.id], chosen = node.id === selected, related = adjacent.has(node.id);
+          const radius = node.kind === 'memory' ? node.radius * .55 : node.kind === 'type' ? 5 : 2.3;
           const label = node.label.length > 15 ? node.label.slice(0,15) + '…' : node.label;
           return <g key={node.id} data-node={node.id} transform={`translate(${p.x} ${p.y})`} role="button" tabIndex={0} aria-label={node.kind === 'memory' ? `记忆 #${node.memory!.id}：${node.label}` : node.label} aria-pressed={chosen}
-            className={`mg-node mg-node-${node.kind}${chosen ? ' mg-node-selected' : ''}`} style={{ color: node.color, opacity: active && !related ? .22 : 1 }}
+            className={`mg-node mg-node-${node.kind}${chosen ? ' mg-node-selected' : ''}`} style={{ color: node.color, opacity: active && !related ? .16 : 1 }}
             onMouseEnter={() => setHover(node.id)} onMouseLeave={() => setHover(undefined)}
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(node.id); } }}>
             <title>{node.label}</title>
-            <circle r={node.radius + 6} className="mg-node-halo" />
-            <circle r={node.radius} fill={node.color} fillOpacity={node.memory?.status === 'superseded' ? .4 : .95} stroke={node.color} strokeDasharray={node.memory && node.memory.status !== 'active' ? '2 2' : undefined} />
-            {(node.kind === 'type' || chosen || hover === node.id || graph.visible < 22 || view.k > 2.5) && <text x={node.radius + 6} y="4" fill={node.color} fontSize={node.kind === 'type' ? 13 : 11}>{label}</text>}
+            <circle r={Math.max(12, radius + 7)} className="mg-node-hit" /><circle r={radius + 6} className="mg-node-halo" /><circle r={radius + 2.5} className="mg-node-bloom" />
+            <circle r={radius} fill={node.color} fillOpacity={node.memory?.status === 'superseded' ? .35 : .9} stroke={node.color} strokeDasharray={node.memory && node.memory.status !== 'active' ? '2 2' : undefined} />
+            {(node.kind === 'type' || chosen || hover === node.id || (graph.visible < 12 && node.kind === 'memory') || view.k > 2.8) && <text x={radius + 10} y="4" fill={node.color} fontSize={node.kind === 'type' ? 12 : 11}>{label}</text>}
           </g>;
         })}
       </g>
     </svg>
-    <div className="mg-zoom"><button type="button" aria-label="放大图谱" onClick={() => zoom(1.25)}>＋</button><button type="button" aria-label="缩小图谱" onClick={() => zoom(.8)}>−</button><button type="button" onClick={() => setView(INITIAL_VIEW)}>复位</button><span>{Math.round(view.k * 100)}%</span></div>
-    <span className="mg-canvas-hint">拖动节点 / 空白平移 · 滚轮缩放</span>
+    <div className="mg-zoom"><button type="button" aria-label="放大图谱" onClick={() => zoom(1.25)}>＋</button><button type="button" aria-label="缩小图谱" onClick={() => zoom(.8)}>−</button><button type="button" onClick={() => setView(INITIAL_VIEW)} aria-label="复位"> <RotateCcw size={14} /></button><span>{Math.round(view.k * 100)}%</span></div>
+    <span className="mg-canvas-hint"><Move size={12} /> 拖动探索 <span>·</span> 滚轮缩放</span>
   </div>;
 }
 
@@ -122,33 +130,41 @@ export function MemoryGraph({ rows, onOpenMemory }: { rows: MemoryRow[]; onOpenM
   function changeDemo(value: boolean) { setDemo(value); setSelection(undefined); setFocus(false); }
   function renderNode(node: GraphNode) { return <button key={node.id} className="mg-related" onClick={() => setSelection(node.id)}><i style={{ background: node.color }} />{node.label}</button>; }
   return <section className="memory-graph" aria-label="记忆网络">
-    <div className="mg-toolbar">
-      <div className="mg-segment" aria-label="图谱布局"><button aria-pressed={brain} onClick={() => setBrain(true)}>脑形网络</button><button aria-pressed={!brain} onClick={() => setBrain(false)}>自由网络</button></div>
-      <div className="mg-relations">{(['tags','sources','versions'] as const).map(key => <label key={key}><input type="checkbox" checked={options[key]} onChange={event => setOptions(old => ({ ...old, [key]: event.target.checked }))} />{{tags:'标签',sources:'原话',versions:'版本'}[key]}</label>)}</div>
-      <button className="button secondary small" onClick={() => setEpoch(old => old + 1)}>重新布局</button>
-      <label className="mg-focus"><input type="checkbox" checked={focus} disabled={!selected} onChange={event => setFocus(event.target.checked)} />局部关系</label>
-      <button className="button secondary small mg-demo-toggle" onClick={() => changeDemo(!demo)}>{demo ? '返回真实记忆' : '查看图谱演示'}</button>
-    </div>
-    {demo && <div className="mg-demo" role="status">演示模式 · 160 条虚构记忆，仅展示交互效果，不会写入记忆库。</div>}
-    <div className="mg-workspace">
+    <header className="mg-toolbar">
+      <div className="mg-title"><span className="mg-eyebrow">MEMORY ATLAS</span><h2>记忆的脉络<span>让每个念头，找到连接。</span></h2></div>
+      <div className="mg-actions">
+        <div className="mg-segment" aria-label="图谱布局"><button aria-pressed={brain} onClick={() => setBrain(true)}><Brain size={14} />脑形网络</button><button aria-pressed={!brain} onClick={() => setBrain(false)}><Network size={14} />自由网络</button></div>
+        <details className="mg-display"><summary><SlidersHorizontal size={14} />显示</summary><div className="mg-display-panel">
+          <span className="mg-eyebrow">连线与视图</span>
+          <div className="mg-relations">{(['tags','sources','versions'] as const).map(key => <label key={key}><input type="checkbox" checked={options[key]} onChange={event => setOptions(old => ({ ...old, [key]: event.target.checked }))} />{{tags:'标签',sources:'原话',versions:'版本'}[key]}</label>)}</div>
+          <label className="mg-focus"><input type="checkbox" checked={focus} disabled={!selected} onChange={event => setFocus(event.target.checked)} />局部关系</label>
+          <button onClick={() => setEpoch(old => old + 1)}><RotateCcw size={13} />重新布局</button>
+        </div></details>
+      </div>
+    </header>
+    <div className={`mg-workspace${selected ? ' mg-has-selection' : ''}${!graph.visible ? ' mg-is-empty' : ''}`}>
       <div className="mg-stage">
         <GraphCanvas key={`${demo}:${graph.key}:${brain}:${epoch}`} graph={graph} brain={brain} selected={selected?.id} onSelect={setSelection} focus={focus} />
-        {!graph.visible && <div className="mg-empty"><span>MEMORY NETWORK</span><h2>让记忆慢慢连接起来</h2><p>当前筛选下没有记忆。聊天产生记忆后，会在这里形成网络。</p><button className="button" onClick={() => changeDemo(true)}>预览脑形图谱</button></div>}
-        <div className="mg-count">{graph.visible} 条记忆 · {graph.nodes.length - graph.visible} 个关联节点 · {graph.edges.length} 条连线</div>
+        <div className="mg-stage-heading"><span className="mg-live-dot" /><span>{demo ? '演示空间' : '个人记忆空间'}</span><span className="mg-stage-divider">/</span><span>{brain ? '脑形视图' : '关系视图'}</span></div>
+        {demo && <div className="mg-demo" role="status"><Sparkles size={12} /><span>160 条虚构记忆 · 不会写入记忆库</span></div>}
+        {!graph.visible && <div className="mg-empty"><span className="mg-empty-icon"><Brain size={23} strokeWidth={1} /></span><h3>让记忆慢慢连接起来</h3><p>这里还没有匹配的记忆。<br />先走进一片演示网络，看看念头如何相连。</p><button onClick={() => changeDemo(true)}>预览脑形图谱<ArrowUpRight size={14} /></button></div>}
+        {!selected && graph.visible > 0 && <div className="mg-explore-hint"><MousePointer2 size={14} /><span>选择一个光点，展开它的故事。</span></div>}
       </div>
-      <aside className="mg-inspector" aria-label="图谱节点详情">
-        <span className="mg-eyebrow">{demo ? 'DEMO EXPLORER' : 'MEMORY EXPLORER'}</span>
-        {selected ? <>
-          <div className="mg-node-type"><i style={{background:selected.color}} />{selected.memory ? MEMORY_TYPES[selected.memory.memory_type]?.label ?? selected.memory.memory_type : {type:'类型节点',tag:'标签节点',source:'原话节点'}[selected.kind as 'type'|'tag'|'source']}</div>
-          <h3>{selected.label}</h3>
-          {selected.memory && <><p className="muted">{demo ? '虚构演示' : `记忆 #${selected.memory.id}`} · {selected.memory.status === 'active' ? '当前版本' : '历史版本'}<br />{formatTime(selected.memory.created_at)}</p>{!demo && <button className="button secondary small" onClick={() => onOpenMemory(selected.memory!)}>查看来源 / 纠错</button>}</>}
-          <h4>直接关联 · {related.length}</h4>
-          <div className="mg-related-list">{related.map(renderNode)}</div>
-        </> : <><h3>每一段记忆，<br />都有来处。</h3><p>点击一个光点查看记忆，沿连线探索它的标签、原话和版本。</p><p className="muted">悬停聚焦关联，拖动整理布局。选中节点后可开启局部关系。</p></>}
-        <div className="mg-legend">{Object.values(MEMORY_TYPES).map(type => <span key={type.label}><i style={{background:type.color}} />{type.label}</span>)}</div>
-      </aside>
+      {selected && <aside className="mg-inspector" aria-label="图谱节点详情">
+        <div className="mg-inspector-heading"><span className="mg-eyebrow">{demo ? 'DEMO MEMORY' : 'MEMORY DETAIL'}</span><button aria-label="关闭节点详情" onClick={() => {setSelection(undefined); setFocus(false);}}><X size={15} /></button></div>
+        <div className="mg-node-type"><i style={{background:selected.color}} />{selected.memory ? MEMORY_TYPES[selected.memory.memory_type]?.label ?? selected.memory.memory_type : {type:'类型节点',tag:'标签节点',source:'原话节点'}[selected.kind as 'type'|'tag'|'source']}</div>
+        <h3>{selected.label}</h3>
+        {selected.memory && <><p className="muted">{demo ? '虚构演示' : `记忆 #${selected.memory.id}`} · {selected.memory.status === 'active' ? '当前版本' : '历史版本'}<br />{formatTime(selected.memory.created_at)}</p>{!demo && <button className="mg-open-source" onClick={() => onOpenMemory(selected.memory!)}>查看来源 / 纠错<ArrowUpRight size={13} /></button>}</>}
+        <h4>直接关联<span>{related.length}</span></h4>
+        <div className="mg-related-list">{related.map(renderNode)}</div>
+      </aside>}
     </div>
-    <p className="mg-note">连线依据已有标签、原话来源和版本记录；类型节点用于归组。脑形轮廓用于展示，不表示真实脑区。{graph.total > graph.visible && ` 为保持流畅，图谱显示前 ${graph.visible} 条；可缩小筛选范围，或在列表查看全部 ${graph.total} 条。`}</p>
-    <div className="mg-edge-legend">{Object.entries(RELATION_LABELS).map(([key,label]) => <span key={key}><i className={`mg-edge-sample mg-link-${key}`} />{label}</span>)}</div>
+    <footer className="mg-footer">
+      <div className="mg-count"><strong>{graph.visible}</strong> 条记忆<span>·</span>{graph.edges.length} 条连接</div>
+      <div className="mg-legend">{Object.values(MEMORY_TYPES).map(type => <span key={type.label}><i style={{background:type.color}} />{type.label}</span>)}</div>
+      <button className="mg-demo-toggle" onClick={() => changeDemo(!demo)}>{demo ? '返回真实记忆' : '查看图谱演示'}<ArrowUpRight size={12} /></button>
+    </footer>
+    <details className="mg-about"><summary>关于这些连接</summary><p className="mg-note">连线依据已有标签、原话来源和版本记录；类型节点用于归组。脑形线框仅为装饰轮廓，不代表真实脑区或记忆关系。{graph.total > graph.visible && ` 图谱显示前 ${graph.visible} 条；可缩小筛选范围，或在列表查看全部 ${graph.total} 条。`}</p><div className="mg-edge-legend">{Object.entries(RELATION_LABELS).map(([key,label]) => <span key={key}><i className={`mg-edge-sample mg-link-${key}`} />{label}</span>)}</div></details>
+    {graph.total > graph.visible && <p className="mg-limit">已显示前 {graph.visible} 条记忆。缩小筛选范围可查看其他记忆，列表可查看全部 {graph.total} 条。</p>}
   </section>;
 }

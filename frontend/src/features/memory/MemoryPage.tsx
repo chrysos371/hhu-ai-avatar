@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Database } from "lucide-react";
+import { Database, SlidersHorizontal } from "lucide-react";
 import { apiRequest, formatTime } from "../../lib/api";
 import type { Draft, MemoryRow, Summary } from "../../lib/types";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../../components/QueryState";
 import { useDraftDialog } from "../../components/OperationConfirmDialog";
 import { MemoryGraph } from "./MemoryGraph";
+import { MEMORY_TYPES } from "./memoryGraph";
 const sourceLabels: Record<string, string> = {
   manual_correction: "人工纠错",
   source_backed: "原话来源",
@@ -72,10 +73,10 @@ export function MemoryPage() {
     setCorrection(row.content);
   }
   return (
-    <section>
+    <section className="memory-page">
       <PageHeading
         title="记忆中枢"
-        description="用脑形图谱或列表探索记忆、原话和版本。来源记录不等于语义验收；纠错保留历史，彻底删除需明确确认。"
+        description="沿着一个念头，找到与它相连的记忆。"
         action={
           <span className="badge">
             <Database size={13} />
@@ -83,10 +84,12 @@ export function MemoryPage() {
           </span>
         }
       />
-      <article className="panel">
+      <article className="panel memory-main-panel">
         <div className="memory-view-tabs" role="tablist" aria-label="记忆展示方式">
           {(["graph", "list"] as const).map(mode => <button key={mode} role="tab" aria-selected={view === mode} className="button secondary small" onClick={() => { setView(mode); setSelected([]); }}>{mode === "graph" ? "脑形图谱" : "列表视图"}</button>)}
         </div>
+        <details className="memory-filters">
+          <summary><SlidersHorizontal size={13} />筛选记忆</summary>
         <div className="toolbar">
           <div className="field" style={{ margin: 0, flex: 1 }}>
             <label htmlFor="memory-search">搜索记忆</label>
@@ -115,7 +118,7 @@ export function MemoryPage() {
               {["user_profile", "preference", "fact", "episode", "goal"].map(
                 (t) => (
                   <option key={t} value={t}>
-                    {t}
+                    {MEMORY_TYPES[t]?.label ?? t}
                   </option>
                 ),
               )}
@@ -164,7 +167,10 @@ export function MemoryPage() {
             />
             包含历史版本
           </label>
-          <button
+
+        </div>
+        </details>
+        {view === "list" && <div className="memory-list-actions"><button
             className="button danger small"
             disabled={!selected.length || draft.isPending}
             onClick={() =>
@@ -172,8 +178,7 @@ export function MemoryPage() {
             }
           >
             批量删除（{selected.length}）
-          </button>
-        </div>
+          </button></div>}
         <ErrorMessage error={draft.error || forgetSource.error} />
         {operation.success && (
           <p className="success-text" role="status">

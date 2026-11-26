@@ -1,11 +1,11 @@
 import type { MemoryRow } from '../../lib/types';
 
 export const MEMORY_TYPES: Record<string, {label: string; color: string; anchor: [number, number]}> = {
-  user_profile: {label: '个人资料', color: '#6ee7e7', anchor: [-175, -140]},
-  preference: {label: '喜好', color: '#c4a1ff', anchor: [175, -140]},
-  fact: {label: '事实', color: '#78adff', anchor: [-190, 95]},
-  episode: {label: '经历', color: '#f4c77a', anchor: [190, 95]},
-  goal: {label: '目标', color: '#80dbaf', anchor: [0, 185]},
+  user_profile: {label: '个人资料', color: '#83c9c5', anchor: [-175, -140]},
+  preference: {label: '喜好', color: '#c4a7ee', anchor: [175, -140]},
+  fact: {label: '事实', color: '#8eacf2', anchor: [-190, 95]},
+  episode: {label: '经历', color: '#c9b0c5', anchor: [190, 95]},
+  goal: {label: '目标', color: '#98b5d6', anchor: [0, 185]},
 };
 export type GraphNode = {id: string; kind: 'memory'|'type'|'tag'|'source'; label: string; color: string; radius: number; memory?: MemoryRow};
 export type GraphEdge = {source: string; target: string; kind: 'type'|'tag'|'source'|'version'; label: string};
@@ -37,11 +37,11 @@ export function buildMemoryGraph(rows: MemoryRow[], options={tags:true,sources:t
     nodes.push({id:`t:${type}`,kind:'type',label:style.label,color:style.color,radius:12});
   }
   if(options.tags)for(const [tag,members] of [...tags].sort((a,b)=>b[1].size-a[1].size||a[0].localeCompare(b[0])).slice(0,80)){
-    nodes.push({id:`g:${tag}`,kind:'tag',label:`#${tag}`,color:'#e5b5ee',radius:5});
+    nodes.push({id:`g:${tag}`,kind:'tag',label:`#${tag}`,color:'#ad9bc8',radius:5});
     for(const id of members)edges.push({source:`m:${id}`,target:`g:${tag}`,kind:'tag',label:`记忆 #${id} 的标签：${tag}`});
   }
   if(options.sources)for(const [id,members] of [...sources].filter(([,m])=>m.size>1).sort((a,b)=>b[1].size-a[1].size||a[0]-b[0]).slice(0,60)){
-    nodes.push({id:`s:${id}`,kind:'source',label:`原话 #${id}`,color:'#e6cb8a',radius:5});
+    nodes.push({id:`s:${id}`,kind:'source',label:`原话 #${id}`,color:'#94b6ba',radius:5});
     for(const member of members)edges.push({source:`m:${member}`,target:`s:${id}`,kind:'source',label:`记忆 #${member} 来自同一段原话 #${id}`});
   }
   return {nodes,edges,total:rows.length,visible:shown.length,key:String(hash(nodes.map(n=>n.id).join('|')+edges.map(e=>`${e.source}/${e.target}`).join('|')))};

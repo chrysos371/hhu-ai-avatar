@@ -9,6 +9,8 @@ it('selects real memory by keyboard, opens existing details, and resets zoom', (
   fireEvent.keyDown(screen.getByRole('button', {name: '记忆 #1：喜欢阅读'}), {key:'Enter'});
   fireEvent.click(screen.getByRole('button', {name:'查看来源 / 纠错'}));
   expect(open).toHaveBeenCalledWith(row);
+  fireEvent.click(screen.getByRole('button', {name:'关闭节点详情'}));
+  expect(screen.queryByRole('complementary', {name:'图谱节点详情'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'放大图谱'}));
   expect(screen.getByText('125%')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'复位'}));
