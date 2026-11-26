@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>脑形记忆图谱接入</title><style>body{max-width:900px;margin:40px auto;padding:20px;background:#101b29;color:#d5e4f1;font:16px/1.9 sans-serif}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}a{color:#86d3dd}</style><h1>脑形记忆图谱接入</h1><p><a href="http://127.0.0.1:18768/memory">打开记忆中枢</a> · <a href="验证摘要.json">验证摘要</a></p><pre># 脑形记忆图谱接入
+
+已在现有记忆中枢加入默认脑形图谱，保留列表与原有来源、纠错草案、删除确认流程。
+
+[本机记忆中枢](http://127.0.0.1:18768/memory) · [验证摘要](验证摘要.json)
+
+## 行为与关系依据
+
+双半球轮廓中按个人资料、喜好、事实、经历和目标分色。支持自由网络布局、拖动节点、空白平移、滚轮与按钮缩放、复位、悬停聚焦、局部关系及标签/原话/版本连线筛选；键盘可选节点和缩放平移。点击真实记忆后选择“查看来源 / 纠错”，进入原有详情。
+
+节点包括记忆、类型、标签及共享原话。边只来自数据库记录：类型归属、记忆标签、共享 source_message_id，以及当前筛选中同时存在的新旧版本。原话节点只在至少两条记忆共享同一来源时出现。类型归组不代表两条记忆语义相关；没有根据词面相似度或模型推断生成边。脑形轮廓为视觉布局约束，不代表真实脑区。
+
+GET /api/v1/memory 为既有列表补充 tags 与 source_message_ids，不更改数据库结构。保留原有认证、过滤条件和详情接口；不暴露向量。布局采用有界静态力计算，不持续运行动画。图谱最多显示前 300 条记忆、80 个标签和60个共享原话节点；列表仍显示接口返回的全部结果（原接口最多5000条）。超过图谱上限会显示提示。
+
+当前真实库为 0 条记忆。点击“预览脑形图谱”或“查看图谱演示”可展示160条明确标注的虚构记忆，支持返回真实记忆；演示节点不能进入真实纠错接口，不写入数据库。搜索和列表始终用于真实记忆；演示仅用于查看外观及交互。
+
+## 验证
+
+- 记忆 API 模块 11 项通过；新增来源/标签暴露与读取不改变 context_revision 的检查。
+- 前端完整 210 项通过；布局调整后定向 6 项通过，包含真实节点详情、演示隔离、纠错草案和有界确定性布局。功能目录 ESLint、TypeScript、生产构建通过。现有 Three.js 大块构建提示保留。
+- Playwright Chromium 实际确认拖动改变节点坐标、按钮缩放125%、滚轮缩放143%，390px无横向溢出。页面错误0。
+- 更新后的18768真实页面无静态资源拦截：演示完整223节点/646边，关闭原话连线后486边；标签局部视图29节点。真实记忆仍0。另仅在测试浏览器拦截GET，提供两条明确受控记忆，验证节点可打开来源与既有纠错表单；没有创建真实记录。
+- 浏览器期间写请求0，HTTP失败0。更新前后记忆context_revision一致；原10项形象、DeepSeek当前选择保持。
+
+参考了 [Obsidian 官方 Graph view](https://obsidian.md/help/plugins/graph) 的节点、链接、局部图及交互方式。本实现使用现有 React + SVG，未新增第三方图谱依赖，也未调用付费服务。
+
+## 部署与证据
+
+本机服务仍为18768。新构建位于 /data/Users/zyyh/runtime/memory-graph-20261126/dist；frontend/dist 指向此目录。旧构建保存在同级 previous-dist。仅重启经PID与完整命令核对的web进程，未重启QQ。原启动方式、认证token与数据库保持。
+
+截图、测试日志及原始浏览器JSON位于 /data/Users/zyyh/runtime/memory-graph-20261126（测试日志另位于runtime根，以memory-graph开头）。验证摘要记录截图SHA-256；截图不入库。浏览器复查脚本随本报告保存，读取本机token文件，仅输出无凭据结果。当前无用户真实记忆数据，因此实际密集图效果以明确演示和受控浏览器数据验证；不声称已测真实大库或目标设备GPU性能。
+</pre></html>
