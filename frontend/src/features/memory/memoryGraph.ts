@@ -58,16 +58,16 @@ export function layoutMemoryGraph(graph: MemoryGraphModel, brain=true): Record<s
     return brain?{x:anchor[0]+(n.kind==='type'?0:Math.cos(a)*r),y:anchor[1]+(n.kind==='type'?0:Math.sin(a)*r*.8)}:{x:Math.cos(i*2.39996)*Math.sqrt((i+.5)/Math.max(1,nodes.length))*290,y:Math.sin(i*2.39996)*Math.sqrt((i+.5)/Math.max(1,nodes.length))*240};
   });
   const homes=p.map(q=>({...q})),velocity=p.map(()=>({x:0,y:0}));
-  const links=graph.edges.map(e=>({a:index.get(e.source)!,b:index.get(e.target)!,length:e.kind==='type'?82:e.kind==='version'?42:65}));
+  const links=graph.edges.map(e=>({a:index.get(e.source)!,b:index.get(e.target)!,length:e.kind==='type'?145:e.kind==='version'?60:85}));
   for(let step=0;step<140;step++){
     for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++){
       let dx=p[i].x-p[j].x,dy=p[i].y-p[j].y;if(Math.abs(dx)>100||Math.abs(dy)>100)continue;
-      if(dx===0&&dy===0){dx=.1;dy=.15;}const d2=Math.max(16,dx*dx+dy*dy),f=Math.min(1.5,170/d2);
+      if(dx===0&&dy===0){dx=.1;dy=.15;}const d2=Math.max(16,dx*dx+dy*dy),f=Math.min(2,430/d2);
       const d=Math.sqrt(d2);velocity[i].x+=dx/d*f;velocity[i].y+=dy/d*f;velocity[j].x-=dx/d*f;velocity[j].y-=dy/d*f;
     }
-    for(const {a,b,length} of links){const dx=p[b].x-p[a].x,dy=p[b].y-p[a].y,d=Math.max(1,Math.hypot(dx,dy)),f=(d-length)*.003;velocity[a].x+=dx/d*f;velocity[a].y+=dy/d*f;velocity[b].x-=dx/d*f;velocity[b].y-=dy/d*f;}
+    for(const {a,b,length} of links){const dx=p[b].x-p[a].x,dy=p[b].y-p[a].y,d=Math.max(1,Math.hypot(dx,dy)),f=(d-length)*.0009;velocity[a].x+=dx/d*f;velocity[a].y+=dy/d*f;velocity[b].x-=dx/d*f;velocity[b].y-=dy/d*f;}
     for(let i=0;i<p.length;i++){
-      const home=brain?homes[i]:{x:0,y:0},pull=nodes[i].kind==='type'?.025:.004;
+      const home=brain?homes[i]:{x:0,y:0},pull=nodes[i].kind==='type'?.025:.012;
       velocity[i].x+=(home.x-p[i].x)*pull;velocity[i].y+=(home.y-p[i].y)*pull;
       p[i].x+=velocity[i].x*.72;p[i].y+=velocity[i].y*.72;velocity[i].x*=.7;velocity[i].y*=.7;
       if(brain&&nodes[i].kind!=='type'){

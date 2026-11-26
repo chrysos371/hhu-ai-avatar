@@ -9,12 +9,14 @@ import {
   QueryState,
 } from "../../components/QueryState";
 import { useDraftDialog } from "../../components/OperationConfirmDialog";
+import { MemoryGraph } from "./MemoryGraph";
 const sourceLabels: Record<string, string> = {
   manual_correction: "人工纠错",
   source_backed: "原话来源",
   unrecorded: "未记录来源",
 };
 export function MemoryPage() {
+  const [view, setView] = useState<"graph" | "list">("graph");
   const [q, setQ] = useState("");
   const [history, setHistory] = useState(false);
   const [type, setType] = useState("");
@@ -73,7 +75,7 @@ export function MemoryPage() {
     <section>
       <PageHeading
         title="记忆中枢"
-        description="查看事实、原话和版本。来源记录不等于语义验收；纠错保留历史，彻底删除需明确确认。"
+        description="用脑形图谱或列表探索记忆、原话和版本。来源记录不等于语义验收；纠错保留历史，彻底删除需明确确认。"
         action={
           <span className="badge">
             <Database size={13} />
@@ -82,6 +84,9 @@ export function MemoryPage() {
         }
       />
       <article className="panel">
+        <div className="memory-view-tabs" role="tablist" aria-label="记忆展示方式">
+          {(["graph", "list"] as const).map(mode => <button key={mode} role="tab" aria-selected={view === mode} className="button secondary small" onClick={() => { setView(mode); setSelected([]); }}>{mode === "graph" ? "脑形图谱" : "列表视图"}</button>)}
+        </div>
         <div className="toolbar">
           <div className="field" style={{ margin: 0, flex: 1 }}>
             <label htmlFor="memory-search">搜索记忆</label>
@@ -176,7 +181,7 @@ export function MemoryPage() {
           </p>
         )}
         <QueryState query={query}>
-          {query.data?.length ? (
+          {view === "graph" ? <MemoryGraph rows={query.data ?? []} onOpenMemory={row => { selectDetail(row); requestAnimationFrame(() => document.querySelector(".source-detail")?.scrollIntoView?.({ behavior: "smooth", block: "start" })); }} /> : query.data?.length ? (
             <div className="table-wrap">
               <table>
                 <thead>

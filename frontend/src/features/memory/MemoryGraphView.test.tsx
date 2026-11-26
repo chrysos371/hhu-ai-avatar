@@ -1,0 +1,41 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryGraph } from './MemoryGraph';
+import { MemoryPage } from './MemoryPage';
+import { renderPage, response } from '../../test/render';
+const row = { id: 1, content: '喜欢阅读', memory_type: 'preference', status: 'active', created_at: 1, tags: ['阅读'] };
+it('selects real memory by keyboard, opens existing details, and resets zoom', () => {
+  const open = vi.fn();
+  render(<MemoryGraph rows={[row]} onOpenMemory={open} />);
+  fireEvent.keyDown(screen.getByRole('button', {name: '记忆 #1：喜欢阅读'}), {key:'Enter'});
+  fireEvent.click(screen.getByRole('button', {name:'查看来源 / 纠错'}));
+  expect(open).toHaveBeenCalledWith(row);
+  fireEvent.click(screen.getByRole('button',{name:'放大图谱'}));
+  expect(screen.getByText('125%')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'复位'}));
+  expect(screen.getByText('100%')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'自由网络'}));
+  expect(screen.getByRole('button',{name:'自由网络'})).toHaveAttribute('aria-pressed','true');
+});
+it('offers opt-in fictitious demonstration without opening or writing real memory', () => {
+  const open = vi.fn();
+  render(<MemoryGraph rows={[]} onOpenMemory={open} />);
+  expect(screen.queryByRole('button',{name:/记忆 #-1：/})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'预览脑形图谱'}));
+  expect(screen.getByRole('status')).toHaveTextContent('160 条虚构记忆');
+  fireEvent.keyDown(screen.getByRole('button',{name:/记忆 #-1：/}),{key:'Enter'});
+  expect(screen.queryByRole('button',{name:'查看来源 / 纠错'})).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'返回真实记忆'}));
+  expect(screen.getByText('让记忆慢慢连接起来')).toBeInTheDocument();
+});
+it('defaults to graph and opens the existing source/correction panel for real nodes', async () => {
+  const fetcher = vi.fn(async (url: string) => response(url.endsWith('/summary') ? {items:[],characters:0,max_characters:1600} : url.endsWith('/memory/1') ? {...row,sources:[{id:2,evidence:'我喜欢阅读纸质书',created_at:1}]} : [row]));
+  vi.stubGlobal('fetch',fetcher);
+  renderPage(<MemoryPage />);
+  expect(screen.getByRole('tab',{name:'脑形图谱'})).toHaveAttribute('aria-selected','true');
+  fireEvent.keyDown(await screen.findByRole('button',{name:'记忆 #1：喜欢阅读'}),{key:'Enter'});
+  fireEvent.click(screen.getByRole('button',{name:'查看来源 / 纠错'}));
+  expect(await screen.findByText('我喜欢阅读纸质书')).toBeInTheDocument();
+  expect(screen.getByLabelText('记忆纠正内容')).toHaveValue('喜欢阅读');
+  expect(fetcher.mock.calls.every(([url]) => !url.includes('batch-draft') && !url.includes('/memory/-'))).toBe(true);
+});

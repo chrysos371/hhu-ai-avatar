@@ -34,6 +34,7 @@ it("shows source text safely and previews memory correction", async () => {
   );
   vi.stubGlobal("fetch", f);
   renderPage(<MemoryPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "列表视图" }));
   await screen.findByText("喜欢游泳");
   fireEvent.click(screen.getByRole("button", { name: "来源 #1" }));
   expect(
