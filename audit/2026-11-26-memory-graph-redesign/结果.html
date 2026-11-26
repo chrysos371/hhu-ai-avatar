@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>记忆图谱视觉重做</title><style>body{max-width:850px;margin:40px auto;padding:24px;background:#111019;color:#dcd4e7;font:15px/1.9 sans-serif}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}a{color:#c7acdf}</style><h1>记忆图谱视觉重做</h1><p><a href="http://127.0.0.1:18768/memory">打开记忆中枢</a> · <a href="验证摘要.json">验证摘要</a></p><pre># 记忆图谱视觉重做
+
+根据用户对第一版外观的反馈，重新设计现有记忆页面，并更新本机18768服务。对应实现提交：7a13199c。
+
+[打开记忆中枢](http://127.0.0.1:18768/memory) · [验证摘要](验证摘要.json)
+
+## 参考开源实现
+
+阅读 [cosmos.gl README](https://github.com/cosmosgl/graph) 的曲线链接、强调与交互配置，参考其较小的节点、细线和画布空间分配；阅读 [Sigma 演示 Root.tsx](https://github.com/jacomyal/sigma.js/blob/main/packages/demo/src/views/Root.tsx) 的标签密度、网格和显示阈值配置，借鉴分层标签的处理；阅读 [react-force-graph HighlightGraph](https://github.com/vasturiano/react-force-graph/blob/master/example/highlight/index.html)，参考悬停时增强邻居节点与相连边的实现。
+
+以上是设计与交互参考，未直接引入这些项目的组件或依赖，没有把其GPU性能指标套用到本项目。渲染仍使用项目原有React + SVG。没有调用付费服务。
+
+## 本次变化
+
+- 画布独占图谱宽度，移除常驻的空详情栏。节点选中后才显示可关闭的详情浮层，手机上转为画布下方卡片。
+- 替换手绘卡通脑边界，使用双半球参数曲线的静态空间投影作为装饰轮廓。轮廓不参与节点、连接计数，不表示用户记忆或解剖学脑区，也不是可旋转3D模型。
+- 改用紫灰、蓝和青色系，缩小节点，增加细微光晕。真实边改为细曲线，默认低对比，悬停或选中时增强相关边；类型标签常显，其他文字按选择、悬停、稀疏图或放大状态显示。
+- 收起记忆筛选和图谱显示设置，将类型、数量、演示入口置于画布底部；列表批量删除仍独立可见。类型筛选显示中文标签，值与后端接口保持。
+- 调整空状态、按钮、间距、手机布局与减少动态效果偏好。重做期间截图发现第一版曲线过尖、窄屏按钮拥挤，已分别平滑曲线、调整小屏按钮。
+
+记忆关系仍仅来自标签、共享原话ID、类型和版本记录。搜索、筛选、局部关系、来源与纠错、列表及删除草案流程保留。虚构演示继续显式标注，不能进入真实写入流程。本次没有后端或数据库结构改动。
+
+## 实际验证
+
+完整前端43个文件、210项测试通过，增加了关闭节点详情的回归断言；TypeScript、记忆功能ESLint和生产构建通过。现有Three.js大块构建提示保留，本次没有改变形象渲染或构建拆包策略。
+
+Playwright Chromium截图与交互检查确认：节点拖动实际改变位置；按钮125%/滚轮143%缩放、复位、脑形/自由切换正常；390px无横向溢出。实际服务重新读取新构建后，演示223节点/646边，关闭原话为486边，标签局部为29节点。折叠筛选中的搜索和节点来源/纠错表单均验证通过。详情验证采用仅浏览器GET拦截的明确受控记忆，未插入真实库。浏览器异常0、失败HTTP响应0、写请求0。
+
+更新前后真实记忆数量0且context_revision相同；形象库仍10项，DeepSeek当前选择保持。截图是明确演示效果，不能当作真实用户已有记忆或目标GPU性能验收。
+
+## 本机更新与证据
+
+新构建：/data/Users/zyyh/runtime/memory-graph-redesign-20261126/dist。frontend/dist切换为此目录；上一版构建仍保存在 /data/Users/zyyh/runtime/memory-graph-20261126/dist。核对完整命令和cwd后，仅重启当前项目的web进程；未重启QQ，沿用原token与数据库。
+
+截图、原始浏览器JSON、构建/完整测试日志位于 /data/Users/zyyh/runtime/memory-graph-redesign-20261126。摘要记录截图SHA-256。复查脚本随报告保存，仅从原本机文件读取token，不打印凭据。旧审查周期记录不回写。
+</pre></html>

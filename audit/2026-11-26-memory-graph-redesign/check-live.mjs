@@ -1,0 +1,48 @@
+import { chromium } from '/data/Users/zyyh/hhu-ai-avatar-preview-2.0/frontend/node_modules/playwright-core/index.mjs';
+import fs from 'node:fs/promises';
+const root='/data/Users/zyyh/runtime/memory-graph-redesign-20261126';
+const token=(await fs.readFile('/data/Users/zyyh/runtime/avatar-preview-2.0/console-token','utf8')).trim();
+const browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
+try {
+const context=await browser.newContext({viewport:{width:1536,height:1080}});
+await context.addInitScript(token=>sessionStorage.setItem('avatar-token',token),token);
+const page=await context.newPage();const errors=[],mutations=[],badResponses=[];
+page.on('pageerror',e=>errors.push(e.message));page.on('request',req=>{if(req.method()!=='GET'&&req.method()!=='HEAD')mutations.push(new URL(req.url()).pathname);});
+page.on('response',r=>{if(r.status()>=400)badResponses.push({path:new URL(r.url()).pathname,status:r.status()});});
+await page.goto('http://127.0.0.1:18768/memory');await page.getByRole('button',{name:'预览脑形图谱'}).waitFor();
+await page.screenshot({path:root+'/live-empty.png',fullPage:true});
+await page.getByRole('button',{name:'预览脑形图谱'}).click();await page.getByRole('status').filter({hasText:'160 条虚构记忆'}).waitFor();
+await page.locator('.mg-display summary').click();
+const allEdges=await page.locator('.mg-link').count();
+await page.getByLabel('原话',{exact:true}).uncheck();const withoutSourceEdges=await page.locator('.mg-link').count();
+if(!(withoutSourceEdges<allEdges))throw Error('source filter failed');
+await page.getByLabel('原话',{exact:true}).check();
+await page.locator('[data-node="g:阅读"]').focus();await page.keyboard.press('Enter');
+await page.getByLabel('局部关系',{exact:true}).check();const localNodes=await page.locator('[data-node]').count();
+await page.getByLabel('局部关系',{exact:true}).uncheck();const fullNodes=await page.locator('[data-node]').count();
+if(!(localNodes<fullNodes))throw Error('local graph filter failed');
+await page.getByRole('button',{name:'重新布局',exact:true}).click();
+await page.locator('.mg-display summary').click();
+await page.getByRole('button',{name:'关闭节点详情'}).click();
+await page.mouse.move(30,30);
+await page.screenshot({path:root+'/live-brain.png',fullPage:true});
+await page.getByRole('button',{name:'返回真实记忆',exact:true}).click();
+await page.getByRole('tab',{name:'列表视图'}).click();await page.getByText('没有匹配记忆。',{exact:true}).waitFor();
+await page.getByRole('tab',{name:'脑形图谱',exact:true}).click();
+await page.locator('.memory-filters summary').click();
+await page.getByLabel('搜索记忆',{exact:true}).fill('只读搜索验证');
+await page.waitForResponse(r=>r.url().includes('/api/v1/memory?') && r.url().includes('q='));
+await page.getByLabel('搜索记忆',{exact:true}).fill('');
+await page.locator('.memory-filters summary').click();
+const raw=await context.request.get('http://127.0.0.1:18768/api/v1/memory?history=1',{headers:{'X-Avatar-Token':token}});const memoryCount=(await raw.json()).data.length;
+// Read-only browser fixtures exercise source navigation without inserting user data.
+const rows=[{id:900001,content:'受控验证：喜欢阅读',memory_type:'preference',status:'active',created_at:1,tags:['阅读'],source_message_ids:[900003]},{id:900002,content:'受控验证：周末去图书馆',memory_type:'goal',status:'active',created_at:1,tags:['阅读'],source_message_ids:[900003]}];
+await page.route('**/api/v1/memory?*',route=>route.fulfill({json:{data:rows,error:null}}));
+await page.route('**/api/v1/memory/900001',route=>route.fulfill({json:{data:{...rows[0],sources:[{id:900003,evidence:'受控验证原话：我喜欢看书。',created_at:1}]},error:null}}));
+await page.reload();const node=page.locator('[data-node="m:900001"]');await node.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'查看来源 / 纠错',exact:true}).click();await page.getByText('受控验证原话：我喜欢看书。',{exact:true}).waitFor();
+const existingCorrection=await page.getByLabel('记忆纠正内容',{exact:true}).inputValue();
+await page.screenshot({path:root+'/controlled-source-detail.png',fullPage:true});
+const result={pageErrors:errors,mutatingRequests:mutations,badResponses,realMemoryCount:memoryCount,allEdges,withoutSourceEdges,localNodes,fullNodes,existingCorrection};
+await fs.writeFile(root+'/live-result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+if(errors.length||mutations.length||badResponses.length)throw Error('live verification failed');
+} finally {await browser.close();}
